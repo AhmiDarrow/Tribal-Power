@@ -1,6 +1,7 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/cube_column",
   "textures": {
-    "all": "tribalpower:block/march_log"
+    "end": "tribalpower:block/march_log_top",
+    "side": "tribalpower:block/march_log"
   }
 }
