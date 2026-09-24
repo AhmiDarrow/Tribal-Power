@@ -15,5 +15,5 @@
       "trigger": "minecraft:impossible"
     }
   },
-  "parent": "tribalpower:march/drum_remembers"
+  "parent": "tribalpower:tribes/all_stories"
 }
