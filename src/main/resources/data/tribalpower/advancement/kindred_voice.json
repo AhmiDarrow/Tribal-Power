@@ -1,0 +1,19 @@
+{
+  "display": {
+    "icon": {
+      "id": "tribalpower:bonding_charm"
+    },
+    "title": "Kindred voice",
+    "description": "Attune a familiar at a Resonance Totem: sneak-use a Bonding Charm on the totem with your familiar close.",
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "parent": "tribalpower:first_bond"
+}

@@ -4,7 +4,7 @@
       "id": "tribalpower:bonding_charm"
     },
     "title": "A friend in the dark",
-    "description": "Bond a Lantern Fox, Mossback or Dawn Stag with a Bonding Charm.",
+    "description": "Bond a familiar with a Bonding Charm or its favourite food.",
     "frame": "task",
     "show_toast": true,
     "announce_to_chat": true,
