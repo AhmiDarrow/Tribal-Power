@@ -1,0 +1,28 @@
+{
+  "display": {
+    "icon": {
+      "id": "tribalpower:lattice_conductor"
+    },
+    "title": "Weave the lattice",
+    "description": "Craft a Lattice Conductor: Pulse travels only along the lattice.",
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "acquired": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "tribalpower:lattice_conductor"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "parent": "tribalpower:journey/hum"
+}
