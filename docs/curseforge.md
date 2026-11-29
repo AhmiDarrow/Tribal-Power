@@ -48,6 +48,9 @@ Project description refreshed for 3.5.0: new March section (terrain, caves, Marc
 ## 5.3.16 — Stone and Lit Glass
 Uploaded 2026-10-01: `tribalpower-5.3.16.jar` as file **9029023** ("Tribal Power 5.3.16 - Stone and Lit Glass", release, 1.21.1 / NeoForge / Client+Server) via `tools/upload_curseforge.py`. Changelog is `docs/RELEASE_5.3.16.md`. Stone pressure plates and buttons, chiseled moonstone and moss agate bricks, cracked bricks, and lit quartz glass at Echo Attune. GitHub: https://github.com/AhmiDarrow/Tribal-Power/releases/tag/v5.3.16
 
+## 6.2.1 - Steady Ground
+Uploaded 2026-11-29 via the CurseForge author API as file **9884494**. Release for Minecraft 1.21.1, NeoForge, Client and Server. Changelog is `docs/RELEASE_6.2.1.md`. GitHub: https://github.com/AhmiDarrow/Tribal-Power/releases/tag/v6.2.1
+
 ## 6.2.0 — In Your Language
 Uploaded 2026-11-16: `tribalpower-6.2.0.jar` as file **9643408** ("Tribal Power 6.2.0 - In Your Language", release, 1.21.1 / NeoForge / Client+Server) via `tools/upload_curseforge.py`. Changelog is `docs/RELEASE_6.2.0.md`. Now available in Spanish, French, German, Portuguese (Brazil), Italian, Russian, Polish, Japanese, Korean and Chinese (Simplified). Follows your Minecraft language setting. GitHub: https://github.com/AhmiDarrow/Tribal-Power/releases/tag/v6.2.0
 
