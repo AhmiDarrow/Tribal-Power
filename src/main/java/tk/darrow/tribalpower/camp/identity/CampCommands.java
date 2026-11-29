@@ -67,6 +67,7 @@ public final class CampCommands {
         if(camp==null)return fail(c,"unknown",name);
         if(data.campOf(player.getUUID())!=null)return fail(c,"already_member");
         if(!data.join(camp,player.getUUID()))return fail(c,"not_invited",camp.name);
+        CampStanding.reconcile(player);
         broadcast(player.server,camp,msg("joined_broadcast",player.getDisplayName(),camp.name));
         return 1;
     }

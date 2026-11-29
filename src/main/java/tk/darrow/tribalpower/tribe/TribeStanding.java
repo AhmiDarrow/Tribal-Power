@@ -71,9 +71,9 @@ public final class TribeStanding {
             player.sendSystemMessage(Component.translatable("message.tribalpower.standing.rank_down",
                     tribe.displayNameComponent(), Component.translatable(now.translationKey())).withStyle(ChatFormatting.RED));
         }
-        tk.darrow.tribalpower.quest.QuestEvents.standingChanged(player, tribe);
         // The requested delta, not after-before: personal standing floors at 0, the camp mirror does not.
         for (StandingListener l : LISTENERS) l.onStandingChanged(player, tribe, delta, after);
+        tk.darrow.tribalpower.quest.QuestEvents.standingChanged(player, tribe);
         return after;
     }
 

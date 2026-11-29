@@ -1,6 +1,8 @@
 package tk.darrow.tribalpower.ley;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
@@ -20,8 +22,24 @@ public final class LeyLensHud {
     private static int[] counts;
     private static java.util.Set<tk.darrow.tribalpower.api.pulse.Attunement> voices;
     private static String voiceNames = "";
+    private static ClientLevel readingLevel;
+    private static LocalPlayer readingPlayer;
+    private static int readingMode = LeyLensItem.OFF;
 
     private LeyLensHud() {}
+
+    public static void reset() {
+        readingLevel = null;
+        readingPlayer = null;
+        readingMode = LeyLensItem.OFF;
+        nextScan = Long.MIN_VALUE;
+        factors = null;
+        counts = null;
+        voices = null;
+        LensPulsePayload.latest = LensPulsePayload.EMPTY;
+        LeySightPayload.latest = LeySightPayload.empty();
+        LeySightPayload.seen = false;
+    }
 
     /** One of the land's conditions as the lens names it: "sky", "rain", "sheltered"... */
     private static String tag(String id) {
@@ -44,8 +62,17 @@ public final class LeyLensHud {
         ItemStack lens = LeyLensItem.held(mc.player);
         boolean lensActive = !lens.isEmpty() && LeyLensItem.mode(lens) != LeyLensItem.OFF;
         boolean goggles = LeyRopes.goggles(mc.player);
-        if (!lensActive && !goggles) return;
+        if (!lensActive && !goggles) {
+            if (readingMode != LeyLensItem.OFF) reset();
+            return;
+        }
         int mode = lensActive ? LeyLensItem.mode(lens) : LeyLensItem.LEY;
+        if (readingLevel != mc.level || readingPlayer != mc.player || readingMode != mode) {
+            reset();
+            readingLevel = mc.level;
+            readingPlayer = mc.player;
+            readingMode = mode;
+        }
         // Pulse mode lists a row per machine, so the panel grows to fit what it actually found.
         LensPulsePayload reading = LensPulsePayload.latest;
         java.util.List<LensPulsePayload.Entry> rows = mode == LeyLensItem.PULSE
@@ -84,7 +111,7 @@ public final class LeyLensHud {
             g.fill(x + 8, y + 28, x + 8 + span, y + 31, 0xFF30494A);
             g.fill(x + 8, y + 28, x + 8 + Math.round(span * (percent / 100.0F)), y + 31, colour);
             g.drawString(mc.font, factorTags, x + 8, y + 34, 0xFF99C9BD, false);
-            Component veins = sight.lines() <= 0
+            Component veins = !LeySightPayload.seen ? Component.translatable("gui.tribalpower.lens.reading") : sight.lines() <= 0
                     ? Component.translatable("gui.tribalpower.lens.lines_none")
                     : Component.translatable("gui.tribalpower.lens.lines", sight.lines());
             g.drawString(mc.font, veins, x + 8, y + 46, sight.lines() > 0 ? 0xFF74DBCB : 0xFF667A80, false);
@@ -101,6 +128,10 @@ public final class LeyLensHud {
         if (mode == LeyLensItem.PULSE) {
             // Pulse stores are server-side only; ask once a second.
             if (due) net.neoforged.neoforge.network.PacketDistributor.sendToServer(LensPulsePayload.empty());
+            if (reading == LensPulsePayload.EMPTY) {
+                g.drawString(mc.font, Component.translatable("gui.tribalpower.lens.reading"), x + 8, y + 16, 0xFF99C9BD, false);
+                return;
+            }
             // The network you stand on: the one of your nearest Lattice Conductor. Off the lattice, say how to join it.
             if (reading.conductors() <= 0) {
                 g.drawString(mc.font, Component.translatable("gui.tribalpower.lens.no_lattice"), x + 8, y + 16, 0xFFF0C95E, false);

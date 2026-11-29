@@ -52,6 +52,13 @@ public class PulseEconomyGameTests {
                 "The ladder must climb: collector " + collector + ", drums " + zoneOfDrums
                         + ", resonator " + fullResonator);
         h.assertTrue(entryResonator < fullResonator, "A bare Resonator must not match a built one");
+        h.assertTrue(PulseResonatorBlockEntity.cappedGain(fullResonator) == fullResonator,
+                "The unranked six-voice recipe keeps its output");
+        int voices = tk.darrow.tribalpower.api.pulse.Attunement.values().length
+                + tk.darrow.tribalpower.tribe.TribeDefinition.values().length;
+        int topResonator = PulseResonatorBlockEntity.gainFor(voices, 4);
+        h.assertTrue(PulseEconomy.inBand(PulseResonatorBlockEntity.cappedGain(topResonator)),
+                "All elemental and kinship voices must stay inside the normal generator ceiling");
         h.succeed();
     }
 

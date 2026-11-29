@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.common.Tags;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
@@ -36,6 +37,8 @@ import java.util.List;
 
 /** Voice perks that have to listen to world events instead of the tool's own methods. */
 public final class SpiritGearHooks {
+    private static final ThreadLocal<BlockEvent.BreakEvent> HARVEST_CHECK = new ThreadLocal<>();
+
     private SpiritGearHooks() {}
 
     /**
@@ -55,7 +58,7 @@ public final class SpiritGearHooks {
     /** Pulse and voice must be recorded here: vanilla drops run before {@code Item#mineBlock}. */
     public static void beforeBreak(BlockEvent.BreakEvent event) {
         // A break a claim already refused never reaches mineBlock, so its Pulse would be paid for nothing.
-        if (event.isCanceled() || !(event.getPlayer() instanceof ServerPlayer player)) return;
+        if (event == HARVEST_CHECK.get() || event.isCanceled() || !(event.getPlayer() instanceof ServerPlayer player)) return;
         ItemStack tool = player.getMainHandItem();
         // The rattle mends, it does not mine: a block broken with it in hand is a bare-handed break, with no Pulse to
         // pay and no voice in the drops (it has no mineBlock of its own to settle a swing either).
@@ -65,6 +68,19 @@ public final class SpiritGearHooks {
         if (current != null && current.aoe()) return;
         boolean paid = SpiritGear.consumeForMine(player, tool);
         SpiritGear.beginSwing(player, tool, paid, false);
+    }
+
+    /** Ask claim mods about the crop without treating the check as a separately paid mining swing. */
+    static boolean mayHarvest(ServerLevel level, BlockPos pos, BlockState crop, Player player) {
+        var event = new BlockEvent.BreakEvent(level, pos, crop, player);
+        var previous = HARVEST_CHECK.get();
+        HARVEST_CHECK.set(event);
+        try {
+            return !NeoForge.EVENT_BUS.post(event).isCanceled();
+        } finally {
+            if (previous == null) HARVEST_CHECK.remove();
+            else HARVEST_CHECK.set(previous);
+        }
     }
 
     public static void drops(BlockDropsEvent event) {

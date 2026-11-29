@@ -29,7 +29,13 @@ public final class DockShop {
     public static final String DIRECTORY = "tribalpower/dock_shop";
     public static final String DEFAULT_STALL = "dock";
 
-    public record Listing(String stall, ItemStack cost, ItemStack result, int maxUses) {}
+    public record Listing(ResourceLocation id, String stall, ItemStack cost, ItemStack result, int maxUses) {
+        MerchantOffer offer(int uses) {
+            return new MerchantOffer(
+                    new ItemCost(cost.getItem(), cost.getCount()), java.util.Optional.empty(),
+                    result.copy(), Math.clamp(uses, 0, maxUses), maxUses, 0, 0.0F);
+        }
+    }
 
     private static volatile List<Listing> LISTINGS = List.of();
 
@@ -41,25 +47,18 @@ public final class DockShop {
 
     /** Test hook: replace the live table. */
     public static void replace(List<Listing> listings) {
-        LISTINGS = List.copyOf(listings);
+        LISTINGS = listings.stream().sorted(java.util.Comparator.comparing(Listing::id)).toList();
+    }
+
+    static List<Listing> listings() {
+        return LISTINGS;
     }
 
     public static MerchantOffers offers(String stall) {
-        return offers(stall, new int[0]);
-    }
-
-    /** Offers for {@code stall} with {@code uses[i]} already spent on the i-th listing. */
-    public static MerchantOffers offers(String stall, int[] uses) {
         String key = stall == null || stall.isBlank() ? DEFAULT_STALL : stall;
         MerchantOffers out = new MerchantOffers();
         for (Listing listing : LISTINGS) {
-            if (!listing.stall.equals(key)) continue;
-            int i = out.size();
-            int used = i < uses.length ? Math.min(uses[i], listing.maxUses) : 0;
-            out.add(new MerchantOffer(
-                    new ItemCost(listing.cost.getItem(), listing.cost.getCount()), java.util.Optional.empty(),
-                    listing.result.copy(),
-                    used, listing.maxUses, 0, 0.0F));
+            if (listing.stall.equals(key)) out.add(listing.offer(0));
         }
         return out;
     }
@@ -74,22 +73,20 @@ public final class DockShop {
         @Override
         protected void apply(Map<ResourceLocation, JsonElement> object, ResourceManager resourceManager, ProfilerFiller profiler) {
             List<Listing> next = new ArrayList<>();
-            // by id, so a stall's saved uses stay with their listing when a pack adds or removes one
-            var ordered = new java.util.ArrayList<>(object.entrySet());
-            ordered.sort(java.util.Map.Entry.comparingByKey());
-            for (var entry : ordered) {
+            for (var entry : object.entrySet()) {
                 try {
                     JsonObject json = entry.getValue().getAsJsonObject();
                     String stall = json.has("stall") ? json.get("stall").getAsString() : DEFAULT_STALL;
                     ItemStack cost = stack(json.getAsJsonObject("cost"));
                     ItemStack result = stack(json.getAsJsonObject("result"));
                     int maxUses = json.has("max_uses") ? json.get("max_uses").getAsInt() : 16;
-                    if (!cost.isEmpty() && !result.isEmpty()) next.add(new Listing(stall, cost, result, Math.max(1, maxUses)));
+                    if (!cost.isEmpty() && !result.isEmpty())
+                        next.add(new Listing(entry.getKey(), stall, cost, result, Math.max(1, maxUses)));
                 } catch (RuntimeException e) {
                     TribalPower.LOGGER.warn("Bad dock shop {}: {}", entry.getKey(), e.toString());
                 }
             }
-            LISTINGS = List.copyOf(next);
+            replace(next);
             TribalPower.LOGGER.info("Loaded {} dock shop listings", LISTINGS.size());
         }
     }

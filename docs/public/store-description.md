@@ -18,9 +18,9 @@ The ley lines are real: a web of coloured threads folded from the world seed, on
 
 ## A living, automated workshop
 
-Progress through Echo Shatter, Attune, Bind, Manifest, Kiln and Unweave. Each is a hearth block with a face, a batch input, eight output slots, a progress screen and a status readout, and hopper or pipe automation. The Lattice Conductor moves Pulse along chalk-linked totems. Store goods in 54-slot Ancestral Caches and personal Deep Caches, carry a Wayfarer Satchel, and hold fluids in Spirit Cisterns that show their level through their crystal windows.
+Progress through Echo Shatter, Attune, Bind, Manifest, Kiln and Unweave. Each is a hearth block with a face, a batch input, eight output slots, a progress screen and a status readout, and hopper or pipe automation. Lattice Conductors weave a network that carries Pulse from generators and Pulse Cairns to machines. Chalk links share voices between totems. Store goods in 54-slot Ancestral Caches and personal Deep Caches, carry a Wayfarer Satchel, and hold fluids in Spirit Cisterns that show their level through their crystal windows.
 
-Redstone pauses workshops, generators, relays and rites, while comparators report stored resources. Standard item, fluid and energy capabilities support other mods; datapack recipes use normal ingredients and tags, with JEI and EMI recipe display for every station, rite, guardian call and anointing.
+Redstone pauses workshops, relays, rites and most generators. The Drumheart responds to rising edges. Comparators report stored resources. Standard item, fluid and energy capabilities support other mods; datapack recipes use normal ingredients and tags, with JEI and EMI recipe display for every station, rite, guardian call and anointing.
 
 ## Songs, spirit weapons and the bestiary
 
@@ -102,11 +102,11 @@ The March has music: eight tracks across its bands and a theme for every guardia
 
 ## Start your journey
 
-Craft a Bone Chime, Spirit Shard, and Drumheart. Strike the drum and charge a Pulse Cell. Place an Earth Totem and Echo Shatter near a generator, then process stone into Echo Shards and raw metals into grit. Open the Spirit Codex and follow its next step.
+Craft a Bone Chime, Spirit Shard, and Drumheart. Strike the drum and charge a Pulse Cell. Place a Lattice Conductor within eight blocks of both the Drumheart and Echo Shatter, and put an Earth Resonance Totem near the station. Process stone into Echo Shards and raw metals into grit. Open the Spirit Codex and follow its next step.
 
 ## For pack makers
 
-Every balance number lives in the config: Pulse rates, costs, ranks, spawn rules, the crowd caps, the weather, surge and festival timing, guardian health and damage, request rewards, the automation voice gate and the storm warning. Datapacks override Elder dialogue, hearth recipes, structure spacing, spawn weights, paintings and crests. Guardians and every event family can be switched off.
+The config exposes settings for Pulse rates, costs, ranks, spawn rules, the crowd caps, the weather, surge and festival timing, guardian health and damage, request rewards, the automation voice gate and the storm warning. Datapacks override Elder dialogue, hearth recipes, structure spacing, spawn weights, paintings and crests. Guardians and every event family can be switched off.
 
 ## With other mods
 

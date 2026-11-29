@@ -51,7 +51,8 @@ public class CampSavedData extends SavedData {
     public Camp campOf(UUID player) { return player==null?null:memberIndex.get(player); }
     public Camp byName(String name) {
         if(name==null)return null;
-        for(var camp:camps.values())if(camp.name.equalsIgnoreCase(name.trim()))return camp;
+        String clean=cleanName(name);
+        for(var camp:camps.values())if(camp.name.equalsIgnoreCase(clean))return camp;
         return null;
     }
     public Invitation invitation(UUID player) {
@@ -62,7 +63,7 @@ public class CampSavedData extends SavedData {
     }
     public static String cleanName(String name) {
         String clean=name==null?"":name.trim().replaceAll("[^A-Za-z0-9 _'\\-]","");
-        return clean.length()>MAX_NAME?clean.substring(0,MAX_NAME):clean;
+        return (clean.length()>MAX_NAME?clean.substring(0,MAX_NAME):clean).trim();
     }
 
     // ---- mutations ----------------------------------------------------------------------------------------------
@@ -120,7 +121,10 @@ public class CampSavedData extends SavedData {
             var camp=new Camp(entry.getUUID("Id"),cleanName(entry.getString("Name")),entry.getUUID("Leader"),entry.getInt("Colour"));
             if(camp.name.isBlank())camp.name="Camp "+camp.id.toString().substring(0,4);
             ListTag members=entry.getList("Members",Tag.TAG_INT_ARRAY);
-            for(int m=0;m<members.size();m++)camp.members.add(net.minecraft.core.UUIDUtil.uuidFromIntArray(members.getIntArray(m)));
+            for (int m = 0; m < members.size(); m++) {
+                int[] member = members.getIntArray(m);
+                if (member.length == 4) camp.members.add(net.minecraft.core.UUIDUtil.uuidFromIntArray(member));
+            }
             ContainerHelper.loadAllItems(entry.getCompound("Vault"),camp.vault,registries);
             CompoundTag standing=entry.getCompound("Standing");
             for(String key:standing.getAllKeys())camp.standingQuarters.put(key,Math.max(0,standing.getInt(key)));

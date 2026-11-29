@@ -1,6 +1,7 @@
 package tk.darrow.tribalpower.item;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
@@ -24,7 +25,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FrostedIceBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import tk.darrow.tribalpower.api.pulse.Attunement;
@@ -75,10 +77,9 @@ public class SpiritweaveArmor extends ArmorItem {
     /**
      * Whether a worn piece's perks work right now, timed and reactive alike: switched on in the Gear screen, and its
      * upkeep paid. One payment of {@link SpiritGear#armorCost} keeps every perk of the piece going for four seconds;
-     * once that runs out, the next perk wanted pays again, from the piece's own cell first. The hood, robe and
-     * leggings pay it every four seconds anyway for their timed boons, so their reactive perks ride on that; the
-     * boots pay only when one of theirs is used. The client pays nothing, so there a piece counts as powered while
-     * enough Pulse is within its reach.
+     * once that runs out, the next perk wanted pays again, from the piece's own cell first. Active timed boons
+     * renew upkeep every four seconds, and reactive perks share that paid window. The client pays nothing, so
+     * there a piece counts as powered while enough Pulse is within its reach.
      */
     public static boolean powered(Player player, ItemStack stack) {
         if (!(stack.getItem() instanceof SpiritweaveArmor armor) || SpiritGear.abilitiesOff(stack)) return false;
@@ -140,7 +141,6 @@ public class SpiritweaveArmor extends ArmorItem {
         // An unlinked piece is plain armour: every boon waits on a totem's voice, and so does the upkeep.
         Attunement voice = SpiritGear.voice(stack).orElse(null);
         if (voice == null || level.getGameTime() % TribalConfig.armorUpkeepTicks() != 0) return;
-        if (!powered(player, stack)) return;
         apply(player, stack, voice);
     }
 
@@ -149,24 +149,28 @@ public class SpiritweaveArmor extends ArmorItem {
         int sight = TribalConfig.armorNightVisionTicks(), resist = TribalConfig.armorResistanceTicks(), speed = TribalConfig.armorSpeedTicks();
         switch (voice) {
             case EARTH -> {
-                if (getType() == Type.CHESTPLATE)
+                if (getType() == Type.CHESTPLATE && powered(player, stack))
                     effect(player, MobEffects.DAMAGE_RESISTANCE, resist, rankAmp);
             }
             case FIRE -> {
-                if (getType() == Type.HELMET || getType() == Type.CHESTPLATE)
+                if ((getType() == Type.HELMET || getType() == Type.CHESTPLATE) && powered(player, stack))
                     effect(player, MobEffects.FIRE_RESISTANCE, TribalConfig.armorFireResistanceTicks(), 0);
-                if (getType() == Type.LEGGINGS && (player.isInLava() || player.level().dimensionType().ultraWarm()))
+                if (getType() == Type.LEGGINGS && (player.isInLava() || player.level().dimensionType().ultraWarm())
+                        && powered(player, stack))
                     effect(player, MobEffects.MOVEMENT_SPEED, speed, 0);
             }
             case WATER -> {
-                if (getType() == Type.HELMET) effect(player, MobEffects.WATER_BREATHING, TribalConfig.armorWaterBreathingTicks(), 0);
-                if (getType() == Type.LEGGINGS) effect(player, MobEffects.DOLPHINS_GRACE, TribalConfig.armorDolphinsGraceTicks(), 0);
+                if (getType() == Type.HELMET && powered(player, stack))
+                    effect(player, MobEffects.WATER_BREATHING, TribalConfig.armorWaterBreathingTicks(), 0);
+                if (getType() == Type.LEGGINGS && powered(player, stack))
+                    effect(player, MobEffects.DOLPHINS_GRACE, TribalConfig.armorDolphinsGraceTicks(), 0);
             }
             case AIR -> {
-                if (getType() == Type.HELMET) effect(player, MobEffects.NIGHT_VISION, sight, 0);
-                if (getType() == Type.LEGGINGS) effect(player, MobEffects.MOVEMENT_SPEED, speed, rankAmp);
+                if (getType() == Type.HELMET && powered(player, stack)) effect(player, MobEffects.NIGHT_VISION, sight, 0);
+                if (getType() == Type.LEGGINGS && powered(player, stack)) effect(player, MobEffects.MOVEMENT_SPEED, speed, rankAmp);
             }
             case SPIRIT -> {
+                if (!powered(player, stack)) return;
                 if (getType() == Type.HELMET) {
                     effect(player, MobEffects.NIGHT_VISION, sight, 0);
                     glowHostiles(player, TribalConfig.spiritHoodGlowRange());
@@ -175,7 +179,8 @@ public class SpiritweaveArmor extends ArmorItem {
                 if (getType() == Type.LEGGINGS) effect(player, MobEffects.MOVEMENT_SPEED, speed, 0);
             }
             case LOOM -> {
-                if (getType() == Type.HELMET) effect(player, MobEffects.LUCK, TribalConfig.armorLuckTicks(), 0);
+                if (getType() == Type.HELMET && powered(player, stack))
+                    effect(player, MobEffects.LUCK, TribalConfig.armorLuckTicks(), 0);
             }
         }
     }
@@ -200,14 +205,21 @@ public class SpiritweaveArmor extends ArmorItem {
         BlockPos.betweenClosed(origin.offset(-radius, -1, -radius), origin.offset(radius, -1, radius)).forEach(pos -> {
             if (pos.distManhattan(origin) > radius) return;
             BlockState state = level.getBlockState(pos);
-            if (state.getFluidState().is(Fluids.WATER) && state.getFluidState().isSource()
-                    && level.getBlockState(pos.above()).isAir()) {
+            if (state.is(Blocks.WATER) && state.getFluidState().isSource()
+                    && level.getBlockState(pos.above()).isAir() && level.mayInteract(player, pos)
+                    && player.mayUseItemAt(pos, Direction.UP, boots)) {
                 water.add(pos.immutable());
             }
         });
         if (water.isEmpty() || !powered(player, boots)) return;
-        for (BlockPos pos : water)
-            level.setBlockAndUpdate(pos, Blocks.FROSTED_ICE.defaultBlockState().setValue(FrostedIceBlock.AGE, 0));
+        BlockState ice = Blocks.FROSTED_ICE.defaultBlockState().setValue(FrostedIceBlock.AGE, 0);
+        for (BlockPos pos : water) {
+            if (!level.getBlockState(pos).is(Blocks.WATER)) continue;
+            var snapshot = BlockSnapshot.create(level.dimension(), level, pos);
+            if (level.setBlockAndUpdate(pos, ice) && EventHooks.onBlockPlace(player, snapshot, Direction.UP)) {
+                snapshot.restore(3);
+            }
+        }
     }
 
     @Override

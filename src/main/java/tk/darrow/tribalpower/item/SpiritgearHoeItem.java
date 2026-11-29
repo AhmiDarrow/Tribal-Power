@@ -80,8 +80,10 @@ public class SpiritgearHoeItem extends HoeItem {
             boolean free = SpiritGear.voice(stack).orElse(null) == Attunement.LOOM;
             for (int x = -radius; x <= radius; x++) for (int z = -radius; z <= radius; z++) {
                 BlockPos at = context.getClickedPos().offset(x, 0, z);
-                if (!ripe(level.getBlockState(at)) || !level.mayInteract(player, at)
+                BlockState crop = level.getBlockState(at);
+                if (!ripe(crop) || !level.mayInteract(player, at)
                         || !player.mayUseItemAt(at, context.getClickedFace(), stack)) continue;
+                if (!SpiritGearHooks.mayHarvest(server, at, crop, player)) continue;
                 // Each crop is a paid use; the reap itself never touches the edge, and with no Pulse it stops.
                 if (!player.getAbilities().instabuild && !free
                         && !GearCell.spend(player, stack, SpiritGear.useCost(stack))) {

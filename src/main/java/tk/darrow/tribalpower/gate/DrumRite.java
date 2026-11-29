@@ -26,9 +26,7 @@ import tk.darrow.tribalpower.world.ModDimensions;
 /**
  * The Gate Rite: a Gate Drum opens for whoever beats out its rhythm, and the rhythm is all the power it needs.
  * The server picks a seed; the client plays the composed track it names, 20 to 30 seconds of drums, drone,
- * flute and chant, and the drum hits in that music are the A, S, D and F beats to strike. The server looks up
- * the same track to check the result. Timing is judged on the client, so lag never costs a note, while the
- * server holds the rite to its real length and to the player standing at the drum.
+ * flute and chant, and the drum hits in that music are the A, S, D and F beats to strike. The server judges live inputs against the same track and checks the player is still at the drum.
  */
 public final class DrumRite {
     /** Share of notes that must land for the portal to open. Stray presses count a little against you. */
@@ -71,19 +69,19 @@ public final class DrumRite {
     // ------------------------------------------------------------------ server
 
     /** The drum's world too: the same coordinates in another dimension are not the drum the rite began at. */
-    private record Session(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension, BlockPos pos, long seed, long startMs) {}
+    private record Session(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension, BlockPos pos, long seed, long startMs, DrumJudgment judgment) {}
 
     /** Starts a rite at a full drum. */
     public static void begin(ServerPlayer player, BlockPos pos) {
         long seed = player.getRandom().nextLong();
-        SESSIONS.put(player.getUUID(), new Session(player.level().dimension(), pos.immutable(), seed, Util.getMillis()));
+        SESSIONS.put(player.getUUID(), new Session(player.level().dimension(), pos.immutable(), seed, Util.getMillis(), judgment(seed)));
         player.serverLevel().playSound(null, pos, tk.darrow.tribalpower.sound.ModSounds.GATE_HUM.get(), SoundSource.BLOCKS, 0.8F, 0.8F);
         PacketDistributor.sendToPlayer(player, new Start(pos, seed));
     }
 
     /** For tests: a session that began {@code ticksAgo} ticks ago. */
     public static long beginAt(ServerPlayer player, BlockPos pos, long seed, long ticksAgo) {
-        SESSIONS.put(player.getUUID(), new Session(player.level().dimension(), pos.immutable(), seed, Util.getMillis() - ticksAgo * 50));
+        SESSIONS.put(player.getUUID(), new Session(player.level().dimension(), pos.immutable(), seed, Util.getMillis() - ticksAgo * 50, judgment(seed)));
         return seed;
     }
 
@@ -91,34 +89,56 @@ public final class DrumRite {
         SESSIONS.remove(event.getEntity().getUUID());
     }
 
+    private static DrumJudgment judgment(long seed) {
+        var track = GeneratedRiteTracks.TRACKS[Math.floorMod(seed, GeneratedRiteTracks.TRACKS.length)];
+        byte[] lanes = new byte[track.times().length];
+        for (int i = 0; i < lanes.length; i++) lanes[i] = (byte) track.lanes()[i];
+        return new DrumJudgment(new Songbook.Chart(track.times(), lanes), null, new long[0][]);
+    }
+
+    static void input(ServerPlayer player, DrumJudgment.Input input, long now) {
+        Session session = SESSIONS.get(player.getUUID());
+        if (session == null || !atDrum(player, session)) return;
+        var track = GeneratedRiteTracks.TRACKS[Math.floorMod(session.seed, GeneratedRiteTracks.TRACKS.length)];
+        session.judgment.input(input.lane(), input.time(), now, session.startMs, track.leadMs() + track.playMs(), player.connection.latency());
+    }
+
+    private static boolean atDrum(ServerPlayer player, Session session) {
+        return player.level().dimension().equals(session.dimension) && player.distanceToSqr(session.pos.getCenter()) <= 64
+                && player.serverLevel().getBlockEntity(session.pos) instanceof GateDrumBlockEntity;
+    }
+
     /** Settles a rite. Returns true when the portal opened. */
     public static boolean finish(ServerPlayer player, Result result) {
-        Session session = SESSIONS.remove(player.getUUID());
+        Session session = SESSIONS.get(player.getUUID());
         if (session == null || !session.pos.equals(result.pos) || session.seed != result.seed) return false;
+        SESSIONS.remove(player.getUUID());
         if (result.cancelled) {
             player.displayClientMessage(Component.translatable("message.tribalpower.gate.rite_stopped"), true);
             return false;
         }
-        var level = player.serverLevel();
         Pattern pattern = pattern(session.seed);
         long elapsed = Util.getMillis() - session.startMs;
         long needed = pattern.endMs() - SLACK_MS;
         if (elapsed < needed || elapsed > needed + EXPIRE_MS
-                || level.dimension() != session.dimension || player.distanceToSqr(session.pos.getCenter()) > 8 * 8 || !(level.getBlockEntity(session.pos) instanceof GateDrumBlockEntity)) {
+                || !atDrum(player, session)) {
+            report(player, session.seed, 0, false);
             player.displayClientMessage(Component.translatable("message.tribalpower.gate.rite_refused"), false);
             return false;
         }
-        int total = pattern.notes().size();
-        double accuracy = accuracy(Math.min(result.hits, total), Math.max(0, result.strays), total);
+        double accuracy = accuracy(session.judgment.hits(), session.judgment.strays(), session.judgment.total());
         int percent = (int) Math.round(accuracy * 100);
         if (accuracy < PASS) {
+            report(player, session.seed, percent, false);
             player.displayClientMessage(Component.translatable("message.tribalpower.gate.rite_failed", percent, (int) (PASS * 100)), false);
             return false;
         }
         if (!ModDimensions.travelThroughGate(player)) {
+            report(player, session.seed, percent, false);
             player.displayClientMessage(Component.translatable("message.tribalpower.gate.fail"), true);
             return false;
         }
+        report(player, session.seed, percent, true);
         DeepCacheManager.markVisited(player);
         player.displayClientMessage(Component.translatable("message.tribalpower.gate.rite_opened", percent), true);
         return true;
@@ -138,12 +158,11 @@ public final class DrumRite {
         }
     }
 
-    /** Client → server: how the rite went. */
-    public record Result(BlockPos pos, long seed, int hits, int strays, boolean cancelled) implements CustomPacketPayload {
+    /** Client → server: close or settle the current rite. */
+    public record Result(BlockPos pos, long seed, boolean cancelled) implements CustomPacketPayload {
         public static final Type<Result> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("tribalpower", "drum_rite_result"));
         public static final StreamCodec<ByteBuf, Result> STREAM_CODEC = StreamCodec.composite(
-                BlockPos.STREAM_CODEC, Result::pos, ByteBufCodecs.VAR_LONG, Result::seed, ByteBufCodecs.VAR_INT, Result::hits,
-                ByteBufCodecs.VAR_INT, Result::strays, ByteBufCodecs.BOOL, Result::cancelled, Result::new);
+                BlockPos.STREAM_CODEC, Result::pos, ByteBufCodecs.VAR_LONG, Result::seed, ByteBufCodecs.BOOL, Result::cancelled, Result::new);
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -151,8 +170,26 @@ public final class DrumRite {
         }
     }
 
+    public record Verdict(long seed, int percent, boolean opened) implements CustomPacketPayload {
+        public static final Type<Verdict> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("tribalpower", "drum_rite_verdict"));
+        public static final StreamCodec<ByteBuf, Verdict> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_LONG, Verdict::seed, ByteBufCodecs.VAR_INT, Verdict::percent,
+                ByteBufCodecs.BOOL, Verdict::opened, Verdict::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    private static void report(ServerPlayer player, long seed, int percent, boolean opened) {
+        Verdict verdict = new Verdict(seed, percent, opened);
+        if (player.connection != null && player.connection.hasChannel(verdict)) PacketDistributor.sendToPlayer(player, verdict);
+    }
+
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("1");
+        DrumJudgment.register(event);
+        var registrar = event.registrar("2");
+        registrar.playToClient(Verdict.TYPE, Verdict.CODEC, (payload, context) ->
+                tk.darrow.tribalpower.client.SongkeeperPlayScreen.riteVerdict(payload));
         registrar.playToClient(Start.TYPE, Start.STREAM_CODEC, (payload, context) ->
                 tk.darrow.tribalpower.client.SongkeeperPlayScreen.rite(payload.pos(), payload.seed()));
         registrar.playToServer(Result.TYPE, Result.STREAM_CODEC, (payload, context) -> {

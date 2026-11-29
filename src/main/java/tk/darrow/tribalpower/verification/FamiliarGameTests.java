@@ -142,9 +142,16 @@ public class FamiliarGameTests {
         var personal=DeepCacheManager.openContainer(server,b.getUUID(),true);
         h.assertTrue(!(personal instanceof CampVaultContainer) && personal.getItem(3).isEmpty(),"Personal mode opens the private vault");
         var tag=data.save(new CompoundTag(),server.registryAccess());
+        var entries = tag.getList("Camps", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int i = 0; i < entries.size(); i++) {
+            var entry = entries.getCompound(i);
+            if (entry.getUUID("Id").equals(camp.id))
+                entry.getList("Members", net.minecraft.nbt.Tag.TAG_INT_ARRAY).add(new net.minecraft.nbt.IntArrayTag(new int[]{1, 2}));
+        }
         var loaded=CampSavedData.load(tag,server.registryAccess());
         var loadedCamp=loaded.camp(camp.id);
         h.assertTrue(loadedCamp!=null && loadedCamp.isMember(b.getUUID()) && loadedCamp.vault.get(3).getCount()==5 && loaded.campOf(b.getUUID())==loadedCamp,"Camps, members and vaults persist");
+        h.assertTrue(data.rename(camp, name + " !") && data.byName(name) == camp, "Filtered names stay findable");
         data.leave(b.getUUID());
         h.assertTrue(!Camps.sameCamp(server,a.getUUID(),b.getUUID()) && camp.isMember(a.getUUID()),"Leaving removes membership");
         data.leave(a.getUUID());

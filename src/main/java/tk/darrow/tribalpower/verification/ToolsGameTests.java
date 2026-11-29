@@ -113,18 +113,33 @@ public class ToolsGameTests {
         player.getAbilities().instabuild = false;
         ItemStack hoe = new ItemStack(ModItems.SPIRITGEAR_HOE.get());
         player.setItemInHand(InteractionHand.MAIN_HAND, hoe);
-        player.getInventory().setItem(1, PulseCellItem.createFilled(200));
+        ItemStack cell = PulseCellItem.createFilled(200);
+        player.getInventory().setItem(1, cell);
         BlockPos soil = new BlockPos(2, 1, 2), crop = soil.above();
         h.setBlock(soil, Blocks.FARMLAND);
         CropBlock wheat = (CropBlock) Blocks.WHEAT;
         h.setBlock(crop, wheat.defaultBlockState().setValue(CropBlock.AGE, 7));
         BlockPos absolute = h.absolutePos(crop);
-        hoe.useOn(new UseOnContext(h.getLevel(), player, InteractionHand.MAIN_HAND, hoe,
-                new BlockHitResult(Vec3.atCenterOf(absolute), Direction.UP, absolute, false)));
+        var use = new UseOnContext(h.getLevel(), player, InteractionHand.MAIN_HAND, hoe,
+                new BlockHitResult(Vec3.atCenterOf(absolute), Direction.UP, absolute, false));
+        var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
+        java.util.function.Consumer<net.neoforged.neoforge.event.level.BlockEvent.BreakEvent> protect = event -> {
+            if (event.getPlayer() == player && event.getPos().equals(absolute)) event.setCanceled(true);
+        };
+        bus.addListener(protect);
+        try {
+            hoe.useOn(use);
+            h.assertTrue(wheat.isMaxAge(h.getLevel().getBlockState(absolute)), "Protected wheat stays ripe");
+            h.assertTrue(PulseCellItem.getPulse(cell) == 200, "Protected crops cannot spend Pulse");
+        } finally {
+            bus.unregister(protect);
+        }
+        hoe.useOn(use);
         BlockState after = h.getLevel().getBlockState(absolute);
         h.assertTrue(after.is(Blocks.WHEAT) && after.getValue(CropBlock.AGE) == 0,
                 "The crop is sown again at age 0, not broken");
         h.assertTrue(hoe.getDamageValue() == 0, "A paid reap takes no wear");
+        h.assertTrue(PulseCellItem.getPulse(cell) == 200 - SpiritGear.useCost(hoe), "A reap charges one use");
         h.succeed();
     }
 

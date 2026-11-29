@@ -32,6 +32,29 @@ public final class LivingMarchGameTests {
     private LivingMarchGameTests() {}
 
     @GameTest(template = "empty")
+    public static void recentLegacyFestivalClaimSurvivesUpgrade(GameTestHelper h) {
+        long day = 4L * Math.max(9, TribalConfig.festivalCycleDays());
+        var tribe = Festivals.tribeOn(day);
+        h.assertTrue(tribe != null, "The first day of the cycle has a festival");
+        var player = java.util.UUID.randomUUID();
+        var record = new net.minecraft.nbt.CompoundTag();
+        record.putUUID("Player", player);
+        record.putLongArray("Joined", new long[]{(day << 4) | tribe.ordinal()});
+        var records = new net.minecraft.nbt.ListTag();
+        records.add(record);
+        var root = new net.minecraft.nbt.CompoundTag();
+        root.putLong("LastFestivalDay", day);
+        root.put("Festivals", records);
+        var access = h.getLevel().registryAccess();
+        var loaded = MarchEventsSavedData.load(root, access);
+        h.assertTrue(loaded.joined(player, tribe.ordinal(), day), "The old claim survives");
+        var saved = loaded.save(new net.minecraft.nbt.CompoundTag(), access);
+        h.assertTrue(saved.getInt("FestivalKeyBits") == 5, "New writes identify the five-bit format");
+        h.assertTrue(MarchEventsSavedData.load(saved, access).joined(player, tribe.ordinal(), day), "The recovered claim survives reload");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void theSchedulerStartsEndsAndRemembersWeather(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         MarchEventsSavedData data = MarchEventsSavedData.get(level.getServer());

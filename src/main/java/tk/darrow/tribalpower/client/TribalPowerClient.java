@@ -84,9 +84,7 @@ public final class TribalPowerClient {
             CodexUnlocks.reset();
             tk.darrow.tribalpower.ley.LeyRopePayload.latest = new tk.darrow.tribalpower.ley.LeyRopePayload(java.util.List.of());
             // Readings from the last world must not stand in for this one's.
-            tk.darrow.tribalpower.ley.LensPulsePayload.latest = tk.darrow.tribalpower.ley.LensPulsePayload.empty();
-            tk.darrow.tribalpower.ley.LeySightPayload.latest = new tk.darrow.tribalpower.ley.LeySightPayload(0, 0, 0);
-            tk.darrow.tribalpower.ley.LeySightPayload.seen = false;
+            tk.darrow.tribalpower.ley.LeyLensHud.reset();
             tk.darrow.tribalpower.quest.QuestStatePayload.latest = tk.darrow.tribalpower.quest.QuestStatePayload.EMPTY;
             tk.darrow.tribalpower.event.MarchStatePayload.latest = tk.darrow.tribalpower.event.MarchStatePayload.EMPTY;
             MarchWeatherClient.reset();

@@ -15,6 +15,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import tk.darrow.tribalpower.api.pulse.PulseHandler;
+import tk.darrow.tribalpower.api.pulse.PulseEconomy;
 import tk.darrow.tribalpower.api.pulse.PulseStorage;
 import tk.darrow.tribalpower.block.PulseResonatorBlock;
 
@@ -77,7 +78,7 @@ public class PulseResonatorBlockEntity extends BlockEntity implements PulseHandl
         be.gain = rank > 0 && voices.size() >= 1 && be.harmonics >= 2 && !level.hasNeighborSignal(pos)
                 ? gainFor(be.harmonics, rank) : 0;
         be.gain += tk.darrow.tribalpower.item.MachineRank.bonusGain(be, be.gain);
-        be.gain = tk.darrow.tribalpower.config.TribalConfig.scaleGeneration(be.gain);
+        be.gain = cappedGain(tk.darrow.tribalpower.config.TribalConfig.scaleGeneration(be.gain));
         int made = be.gain > 0 ? be.insertPulse(be.gain, false) : 0;
         boolean sounding = made > 0;
         if (sounding) be.wearCatalyst(made);
@@ -115,6 +116,11 @@ public class PulseResonatorBlockEntity extends BlockEntity implements PulseHandl
     public static int gainFor(int harmonics, int rank) {
         if (rank <= 0 || rank >= TIER_QUARTERS.length) return 0;
         return harmonics * (harmonics + 2) * TIER_QUARTERS[rank] / 4;
+    }
+
+    /** Reserve output above the standard generator ceiling for the Ley Heart. */
+    public static int cappedGain(int gain) {
+        return Math.min(gain, PulseEconomy.pulsePerSecond(PulseEconomy.PACK_CEILING));
     }
 
     /**

@@ -31,7 +31,10 @@ public final class Festivals {
      * floor(i * cycle / 9), so every tribe keeps its day whatever length the cycle is given.
      */
     public static TribeDefinition tribeOn(long day) {
-        if (!TribalConfig.festivalsEnabled()) return null;
+        return TribalConfig.festivalsEnabled() ? scheduledTribe(day) : null;
+    }
+
+    static TribeDefinition scheduledTribe(long day) {
         int tribes = TribeDefinition.values().length;
         int cycle = Math.max(tribes, TribalConfig.festivalCycleDays());
         long inCycle = Math.floorMod(day, cycle);

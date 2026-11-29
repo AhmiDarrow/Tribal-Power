@@ -1,5 +1,8 @@
 package tk.darrow.tribalpower.verification;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.Comparator;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -14,6 +17,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import tk.darrow.tribalpower.boss.TheUnsungEntity;
 import tk.darrow.tribalpower.item.ModItems;
+import tk.darrow.tribalpower.world.MarchRetrogen;
 import tk.darrow.tribalpower.world.structure.LoreTabletBlock;
 import tk.darrow.tribalpower.world.structure.MarchRegistry;
 import tk.darrow.tribalpower.world.structure.SilentDrumBlockEntity;
@@ -22,6 +26,36 @@ import tk.darrow.tribalpower.world.structure.SilentDrumBlockEntity;
 @GameTestHolder("tribalpower")
 @PrefixGameTestTemplate(false)
 public class MarchGameTests {
+    @GameTest(template = "empty")
+    public static void marchMigrationResumesInTheSameArchive(GameTestHelper h) throws IOException {
+        var root = Files.createTempDirectory("tribalpower-march-test-");
+        try {
+            var march = Files.createDirectory(root.resolve("march"));
+            var backup = Files.createDirectories(root.resolve("tribalpower_backups/the_march_worldgen_1"));
+            Files.createDirectories(backup.resolve("region"));
+            Files.writeString(backup.resolve("region/r.0.0.mca"), "already archived terrain");
+            Files.createDirectories(march.resolve("entities"));
+            Files.writeString(march.resolve("entities/r.0.0.mca"), "entities still to archive");
+            var marker = root.resolve("tribalpower_march_worldgen.txt");
+            Files.writeString(marker, "version=1\nreset=false\ngeneration=0");
+            var journal = root.resolve("tribalpower_march_worldgen.txt.pending");
+            Files.write(journal, List.of(backup.getFileName().toString(), Integer.toString(MarchRetrogen.WORLDGEN_VERSION), "1"));
+
+            h.assertTrue(MarchRetrogen.migrate(root, march, false) == 1, "Resume a pending reset even after the opt-out changes");
+            h.assertTrue(Files.readString(backup.resolve("region/r.0.0.mca")).equals("already archived terrain"),
+                    "The resumed migration preserves the already archived terrain");
+            h.assertTrue(Files.readString(backup.resolve("entities/r.0.0.mca")).equals("entities still to archive"),
+                    "The remaining files move to the same archive");
+            h.assertFalse(Files.exists(journal), "The committed marker clears the pending journal");
+            h.assertTrue(MarchRetrogen.migrate(root, march, true) == 1, "The committed reset does not repeat");
+            h.succeed();
+        } finally {
+            try (var paths = Files.walk(root)) {
+                for (var path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
+            }
+        }
+    }
+
     @GameTest(template = "empty")
     public static void marchBiomesHaveConsistentFeatureOrder(GameTestHelper h) {
         var biomes = h.getLevel().registryAccess().registryOrThrow(Registries.BIOME).holders()

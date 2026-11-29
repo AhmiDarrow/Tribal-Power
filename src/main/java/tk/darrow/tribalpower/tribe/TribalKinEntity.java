@@ -7,6 +7,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -52,7 +53,9 @@ import tk.darrow.tribalpower.blockentity.PulseResonatorBlockEntity;
 
 import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -95,6 +98,9 @@ public class TribalKinEntity extends PathfinderMob implements Merchant {
     @Nullable private TribeRank offersRank;
     /** Uses spent per entry of {@link TribeDefinition#trades()}; persisted so closing the screen does not restock. */
     private int[] tradeUses = new int[0];
+    private final Map<ResourceLocation, Integer> stallUses = new HashMap<>();
+    private List<DockShop.Listing> stallTable = List.of();
+    private List<DockShop.Listing> stallListings = List.of();
     /** Minecraft day of the last restock: like villagers, Elders restock once per day. */
     private long restockDay = -1;
     /** Client-side beat animation countdown. */
@@ -136,7 +142,10 @@ public class TribalKinEntity extends PathfinderMob implements Merchant {
     public boolean stall() { return stall; }
     public void setStall(boolean value) { stall = value; if (anchor != null) restrictTo(anchor, wanderRadius()); }
     public String stallId() { return stallId == null || stallId.isBlank() ? DockShop.DEFAULT_STALL : stallId; }
-    public void setStallId(String id) { stallId = id == null || id.isBlank() ? DockShop.DEFAULT_STALL : id; }
+    public void setStallId(String id) {
+        String next = id == null || id.isBlank() ? DockShop.DEFAULT_STALL : id;
+        if (!stallId().equals(next)) { stallId = next; offers = null; }
+    }
     public int wanderRadius() { return stall ? STALL_RADIUS : festival ? FESTIVAL_RADIUS : WANDER_RADIUS; }
     /** On the tribe's festival day the Kin keep to the hearth. */
     private static final int FESTIVAL_RADIUS = 5;
@@ -168,6 +177,9 @@ public class TribalKinEntity extends PathfinderMob implements Merchant {
     public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, net.minecraft.world.DifficultyInstance difficulty,
                                         MobSpawnType reason, @Nullable SpawnGroupData data) {
         if (anchor == null) setAnchor(blockPosition());
+        if (stall() && tradingPlayer instanceof ServerPlayer customer && stallTable != DockShop.listings()) {
+            if (busyTrading()) customer.closeContainer();
+        }
         return super.finalizeSpawn(level, difficulty, reason, data);
     }
 
@@ -378,14 +390,30 @@ public class TribalKinEntity extends PathfinderMob implements Merchant {
         return list;
     }
 
-    /** Stall stock keeps its spent uses like the Elder's (TradeUses, indexed by listing) and restocks with the day. */
+    /** Stall stock follows each datapack listing's resource ID and restocks with the day. */
     public MerchantOffers stallOffers() {
         long day = level().getDayTime() / 24000L;
-        if (restockDay != day) { restockDay = day; Arrays.fill(tradeUses, 0); offers = null; }
-        if (offers == null || offersRank != null) {
-            offers = DockShop.offers(stallId(), tradeUses);
+        if (restockDay != day) {
+            restockDay = day;
+            tradeUses = new int[0];
+            stallUses.clear();
+            offers = null;
+        }
+        var table = DockShop.listings();
+        if (offers == null || offersRank != null || stallTable != table) {
+            stallTable = table;
+            stallListings = table.stream().filter(listing -> listing.stall().equals(stallId())).toList();
+            // Old saves only know the sorted position. Resolve it against the first available table.
+            if (tradeUses.length > 0 && !stallListings.isEmpty()) {
+                for (int i = 0; i < Math.min(tradeUses.length, stallListings.size()); i++) {
+                    if (tradeUses[i] > 0) stallUses.putIfAbsent(stallListings.get(i).id(), tradeUses[i]);
+                }
+                tradeUses = new int[0];
+            }
+            offers = new MerchantOffers();
+            for (var listing : stallListings)
+                offers.add(listing.offer(stallUses.getOrDefault(listing.id(), 0)));
             offersRank = null;
-            if (tradeUses.length != offers.size()) tradeUses = Arrays.copyOf(tradeUses, offers.size());
         }
         return offers;
     }
@@ -408,7 +436,7 @@ public class TribalKinEntity extends PathfinderMob implements Merchant {
     private int tradeIndex(MerchantOffer offer) {
         if (offers == null) return -1;
         int slot = offers.indexOf(offer);
-        if (slot < 0 || offersRank == null) return slot; // stall offers are indexed by listing
+        if (slot < 0 || offersRank == null) return -1;
         List<TribeDefinition.Offer> all = tribe().trades();
         for (int i = 0, seen = 0; i < all.size(); i++) {
             if (offersRank.ordinal() < all.get(i).rank().ordinal()) continue;
@@ -425,6 +453,7 @@ public class TribalKinEntity extends PathfinderMob implements Merchant {
 
     @Override
     public MerchantOffers getOffers() {
+        if (stall() && !level().isClientSide && (offers == null || tradingPlayer == null)) return stallOffers();
         if (offers == null) return offersFor(offersRank == null ? TribeRank.STRANGER : offersRank);
         return offers;
     }
@@ -434,10 +463,14 @@ public class TribalKinEntity extends PathfinderMob implements Merchant {
     @Override
     public void notifyTrade(MerchantOffer offer) {
         offer.increaseUses();
+        if (stall()) {
+            int slot = offers == null ? -1 : offers.indexOf(offer);
+            if (slot >= 0 && slot < stallListings.size()) stallUses.put(stallListings.get(slot).id(), offer.getUses());
+            return;
+        }
         int index = tradeIndex(offer);
         if (index >= 0 && index < tradeUses.length) tradeUses[index] = offer.getUses();
-        // Stall trades need no standing and give none: their stock restocks daily and would farm it without bound.
-        if (!stall() && tradingPlayer instanceof ServerPlayer sp) {
+        if (tradingPlayer instanceof ServerPlayer sp) {
             TribeStanding.add(sp, tribe(), TribeStanding.gainTrade());
         }
     }
@@ -460,6 +493,11 @@ public class TribalKinEntity extends PathfinderMob implements Merchant {
         tag.putBoolean(NBT_STALL, stall);
         tag.putString(NBT_STALL_ID, stallId());
         tag.putIntArray("TradeUses", tradeUses);
+        if (stall()) {
+            var uses = new CompoundTag();
+            stallUses.forEach((id, count) -> uses.putInt(id.toString(), count));
+            tag.put("StallUses", uses);
+        }
         tag.putLong("RestockDay", restockDay);
     }
 
@@ -473,6 +511,13 @@ public class TribalKinEntity extends PathfinderMob implements Merchant {
         setStall(tag.getBoolean(NBT_STALL));
         if (tag.contains(NBT_STALL_ID, net.minecraft.nbt.Tag.TAG_STRING)) setStallId(tag.getString(NBT_STALL_ID));
         tradeUses = tag.getIntArray("TradeUses").clone();
+        stallUses.clear();
+        var uses = tag.getCompound("StallUses");
+        for (String key : uses.getAllKeys()) {
+            ResourceLocation id = ResourceLocation.tryParse(key);
+            int count = uses.getInt(key);
+            if (id != null && count > 0) stallUses.put(id, count);
+        }
         restockDay = tag.contains("RestockDay") ? tag.getLong("RestockDay") : -1;
         offers = null;
     }

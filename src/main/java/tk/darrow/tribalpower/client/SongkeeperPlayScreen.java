@@ -199,6 +199,12 @@ public class SongkeeperPlayScreen extends Screen {
         Minecraft.getInstance().setScreen(current);
     }
 
+    private tk.darrow.tribalpower.gate.DrumRite.Verdict riteVerdict;
+
+    public static void riteVerdict(tk.darrow.tribalpower.gate.DrumRite.Verdict verdict) {
+        if (current != null && current.rite && current.riteSeed == verdict.seed()) current.riteVerdict = verdict;
+    }
+
     public static void invite(DrumPractice.Invite invite) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen instanceof SongkeeperPlayScreen) return;
@@ -339,6 +345,7 @@ public class SongkeeperPlayScreen extends Screen {
 
     private void unleash(long t) {
         if (rite || surging(t) || surge < 0.5) return;
+        input(tk.darrow.tribalpower.gate.DrumJudgment.SURGE, t);
         // a full bar lasts sixteen seconds, half a bar eight
         surgeActiveUntil = t + (long) (surge * 16000);
         surge = 0;
@@ -348,6 +355,7 @@ public class SongkeeperPlayScreen extends Screen {
     }
 
     private void strike(int lane, long t) {
+        input(lane, t);
         padAt[lane] = t;
         int best = -1;
         long bestGap = Long.MAX_VALUE;
@@ -430,6 +438,7 @@ public class SongkeeperPlayScreen extends Screen {
     public void tick() {
         long t = now();
         if (t < 0) return;
+        input(tk.darrow.tribalpower.gate.DrumJudgment.READY, t);
         if (music != null && music.targetVolume < 1 && !failed) music.targetVolume = Math.min(1, music.targetVolume + 0.12F);
         if (!failed && !done) {
             while (first < chart.size() && state[first] != 0) first++;
@@ -462,10 +471,9 @@ public class SongkeeperPlayScreen extends Screen {
         }
         if (duel != 0 && t - lastProgress > 250) {
             lastProgress = t;
-            PacketDistributor.sendToServer(new DrumPractice.Progress(duel, score, streak, Songbook.multiplier(streak),
-                    (int) Math.round(resonance * 100), hits, failed));
+            PacketDistributor.sendToServer(new DrumPractice.Progress(duel));
         }
-        if (rite && done && t - doneAt > 3200) onClose();
+        if (rite && done && ((riteVerdict != null && t - doneAt > 3200) || t - doneAt > 8000)) onClose();
         if (failed && !done && t - failedAt > 2200) {
             done = true;
             doneAt = t;
@@ -473,14 +481,23 @@ public class SongkeeperPlayScreen extends Screen {
         }
     }
 
+    private boolean clockSent;
     private boolean sent;
+
+    private void input(int lane, long time) {
+        if (sent) return;
+        if (!clockSent) {
+            PacketDistributor.sendToServer(new tk.darrow.tribalpower.gate.DrumJudgment.Input(rite, tk.darrow.tribalpower.gate.DrumJudgment.READY, time));
+            clockSent = true;
+        }
+        if (lane != tk.darrow.tribalpower.gate.DrumJudgment.READY) PacketDistributor.sendToServer(new tk.darrow.tribalpower.gate.DrumJudgment.Input(rite, lane, time));
+    }
 
     private void send(boolean cancelled) {
         if (sent) return;
         sent = true;
-        if (rite) PacketDistributor.sendToServer(new tk.darrow.tribalpower.gate.DrumRite.Result(pos, riteSeed, hits, strays, cancelled));
-        else PacketDistributor.sendToServer(new DrumPractice.Result(pos, song.index(), difficulty.ordinal(), score, hits, perfects,
-                bestStreak, misses, strays, failed, cancelled));
+        if (rite) PacketDistributor.sendToServer(new tk.darrow.tribalpower.gate.DrumRite.Result(pos, riteSeed, cancelled));
+        else PacketDistributor.sendToServer(new DrumPractice.Result(pos, song.index(), difficulty.ordinal(), cancelled));
     }
 
     // ---- drawing helpers ------------------------------------------------------------------------------------------
@@ -913,11 +930,14 @@ public class SongkeeperPlayScreen extends Screen {
         g.renderOutline(x, y, w, h, argb(failed ? RED : GOLD, k));
         boolean fullCombo = !failed && misses == 0 && hits == chart.size() && chart.size() > 0;
         if (rite) {
-            double accuracy = tk.darrow.tribalpower.gate.DrumRite.accuracy(hits, strays, chart.size());
-            boolean opened = accuracy >= tk.darrow.tribalpower.gate.DrumRite.PASS;
+            if (riteVerdict == null) {
+                text(g, Component.translatable("gui.tribalpower.rite.checking").getString(), width / 2F, y + 72, 1.3F, TEXT, true);
+                return;
+            }
+            boolean opened = riteVerdict.opened();
             text(g, Component.translatable(opened ? "gui.tribalpower.rite.opened" : "gui.tribalpower.rite.broken").getString().toUpperCase(java.util.Locale.ROOT),
                     width / 2F, y + 24, 2, opened ? TEAL : RED, true);
-            text(g, Component.translatable("gui.tribalpower.songkeeper.rite_result", (int) Math.round(accuracy * 100),
+            text(g, Component.translatable("gui.tribalpower.songkeeper.rite_result", riteVerdict.percent(),
                     (int) (tk.darrow.tribalpower.gate.DrumRite.PASS * 100)).getString(), width / 2F, y + 72, 1.3F, opened ? TEAL : TEXT, true);
             text(g, Component.translatable("gui.tribalpower.songkeeper.breakdown", perfects, greats, goods, misses).getString(), width / 2F, y + 96, 0.75F, QUIET, true);
             text(g, Component.translatable("gui.tribalpower.songkeeper.best_streak", bestStreak).getString(), width / 2F, y + 108, 0.75F, QUIET, true);

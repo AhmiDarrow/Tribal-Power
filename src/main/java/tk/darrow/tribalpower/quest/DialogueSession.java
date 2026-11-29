@@ -154,7 +154,7 @@ public final class DialogueSession {
             };
             case "relic" -> data.hasRelic(player.getUUID(), tribe) == Boolean.parseBoolean(value);
             case "completed_min" -> data.completed(player.getUUID(), tribe) >= Integer.parseInt(value);
-            case "requests_left" -> (Requests.day(player.serverLevel()) >= 0 && QuestSavedData.get(player.server).requestsToday(player.getUUID(), Requests.day(player.serverLevel())) < TribalConfig.requestsPerDay()) == Boolean.parseBoolean(value);
+            case "requests_left" -> Requests.hasDailyRoom(player) == Boolean.parseBoolean(value);
             case "festival" -> tk.darrow.tribalpower.event.Festivals.active(tribe, player.level()) == Boolean.parseBoolean(value);
             case "festival_joined" -> tk.darrow.tribalpower.event.Festivals.joined(player, tribe, tk.darrow.tribalpower.event.Festivals.day(player.level())) == Boolean.parseBoolean(value);
             default -> {
@@ -221,7 +221,13 @@ public final class DialogueSession {
                 player.sendSystemMessage(Component.translatable("message.tribalpower.request.offered", tribe.displayNameComponent(), offered.name())
                         .append(": ").append(offered.describe()).withStyle(TribeStanding.colour(tribe)));
             }
-            case "turn_in_request" -> Requests.turnIn(player, tribe);
+            case "turn_in_request" -> {
+                if (!Requests.hasDailyRoom(player)) {
+                    player.sendSystemMessage(Component.translatable("message.tribalpower.request.spent", tribe.displayNameComponent()).withStyle(ChatFormatting.GRAY));
+                    return false;
+                }
+                return Requests.turnIn(player, tribe);
+            }
             case "festival_feast" -> tk.darrow.tribalpower.event.Festivals.join(player, tribe, tk.darrow.tribalpower.event.Festivals.day(player.level()));
             case "advance_quest" -> {
                 if (Questline.ready(player, tribe)) Questline.handIn(player, tribe);

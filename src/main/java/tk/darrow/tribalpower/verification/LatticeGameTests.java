@@ -778,15 +778,15 @@ public class LatticeGameTests {
         int total=rite.notes().size();
         // Too soon: a result that arrives before the rhythm could have been played is refused.
         tk.darrow.tribalpower.gate.DrumRite.beginAt(player,abs,1234L,20);
-        h.assertTrue(!tk.darrow.tribalpower.gate.DrumRite.finish(player,new tk.darrow.tribalpower.gate.DrumRite.Result(abs,1234L,total,0,false)),"An early result is refused");
+        h.assertTrue(!tk.darrow.tribalpower.gate.DrumRite.finish(player,new tk.darrow.tribalpower.gate.DrumRite.Result(abs,1234L,false)),"An early result is refused");
         // On time but off the beat: fails, and the drum keeps its Pulse.
         long ticks=rite.endMs()/50;
         tk.darrow.tribalpower.gate.DrumRite.beginAt(player,abs,1234L,ticks);
-        h.assertTrue(!tk.darrow.tribalpower.gate.DrumRite.finish(player,new tk.darrow.tribalpower.gate.DrumRite.Result(abs,1234L,total/2,0,false)),"Half the beats does not open the gate");
+        h.assertTrue(!tk.darrow.tribalpower.gate.DrumRite.finish(player,new tk.darrow.tribalpower.gate.DrumRite.Result(abs,1234L,false)),"A rite with no registered beats does not open the gate");
         // A result without a rite, or for another seed, is ignored.
-        h.assertTrue(!tk.darrow.tribalpower.gate.DrumRite.finish(player,new tk.darrow.tribalpower.gate.DrumRite.Result(abs,1234L,total,0,false)),"No rite, no gate");
+        h.assertTrue(!tk.darrow.tribalpower.gate.DrumRite.finish(player,new tk.darrow.tribalpower.gate.DrumRite.Result(abs,1234L,false)),"No rite, no gate");
         tk.darrow.tribalpower.gate.DrumRite.beginAt(player,abs,99L,ticks);
-        h.assertTrue(!tk.darrow.tribalpower.gate.DrumRite.finish(player,new tk.darrow.tribalpower.gate.DrumRite.Result(abs,1234L,total,0,false)),"The seed must match");
+        h.assertTrue(!tk.darrow.tribalpower.gate.DrumRite.finish(player,new tk.darrow.tribalpower.gate.DrumRite.Result(abs,1234L,false)),"The seed must match");
         h.succeed();
     }
     @GameTest(template="empty")

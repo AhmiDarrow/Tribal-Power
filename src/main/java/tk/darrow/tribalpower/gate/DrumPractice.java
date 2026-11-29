@@ -31,9 +31,8 @@ import tk.darrow.tribalpower.gate.Songbook.Song;
 
 /**
  * The Songkeeper Drum: a rhythm game on every song in the {@link Songbook}, at four difficulties, with a best score
- * per player and a board of the five best per song and difficulty. The client drums and judges its own timing (lag
- * never costs a note); the server holds each go to the song's real length and caps the score at what the chart
- * allows.
+ * per player and a board of the five best per song and difficulty. The server judges live inputs for
+ * saved scores and duel results.
  *
  * <p>Two drums standing side by side make a duelling pair: a player at one challenges whoever stands at the other,
  * both play the same song at once, each sees the other's score climb, and the higher score takes the duel.
@@ -53,7 +52,7 @@ public final class DrumPractice {
     private DrumPractice() {}
 
     /** The drum's world too: the same coordinates in another dimension are not the drum the go began at. */
-    private record Session(net.minecraft.resources.ResourceKey<Level> dimension, BlockPos pos, int song, Difficulty difficulty, long startMs, int duel) {}
+    private record Session(net.minecraft.resources.ResourceKey<Level> dimension, BlockPos pos, int song, Difficulty difficulty, long startMs, int duel, DrumJudgment judgment) {}
 
     private static final class Duel {
         final int id;
@@ -176,7 +175,7 @@ public final class DrumPractice {
     }
 
     private static void begin(ServerPlayer player, BlockPos pos, Song song, Difficulty difficulty, int duel, String opponent) {
-        SESSIONS.put(player.getUUID(), new Session(player.level().dimension(), pos.immutable(), song.index(), difficulty, Util.getMillis(), duel));
+        SESSIONS.put(player.getUUID(), new Session(player.level().dimension(), pos.immutable(), song.index(), difficulty, Util.getMillis(), duel, judgment(song, difficulty)));
         send(player, new Start(pos, song.index(), difficulty.ordinal(), duel, opponent));
     }
 
@@ -195,12 +194,36 @@ public final class DrumPractice {
 
     /** For tests: a go that began {@code ticksAgo} ticks ago. */
     public static void beginAt(ServerPlayer player, BlockPos pos, int songIndex, Difficulty difficulty, long ticksAgo) {
-        SESSIONS.put(player.getUUID(), new Session(player.level().dimension(), pos.immutable(), songIndex, difficulty, Util.getMillis() - ticksAgo * 50, 0));
+        SESSIONS.put(player.getUUID(), new Session(player.level().dimension(), pos.immutable(), songIndex, difficulty, Util.getMillis() - ticksAgo * 50, 0, judgment(Songbook.song(songIndex), difficulty)));
     }
 
     /** For tests: pretend the player's go (duel or not) began {@code ticks} ticks earlier than it did. */
     public static void rewind(ServerPlayer player, long ticks) {
-        SESSIONS.computeIfPresent(player.getUUID(), (id, s) -> new Session(s.dimension, s.pos, s.song, s.difficulty, s.startMs - ticks * 50, s.duel));
+        SESSIONS.computeIfPresent(player.getUUID(), (id, s) -> new Session(s.dimension, s.pos, s.song, s.difficulty, s.startMs - ticks * 50, s.duel, s.judgment));
+    }
+
+    private static DrumJudgment judgment(Song song, Difficulty difficulty) {
+        Songbook.Charts charts = Songbook.charts(song);
+        return new DrumJudgment(charts.chart(difficulty), difficulty, charts.surge());
+    }
+
+    static void input(ServerPlayer player, DrumJudgment.Input input, long now) {
+        Session session = SESSIONS.get(player.getUUID());
+        if (session == null || !player.level().dimension().equals(session.dimension) || !at(player, session.pos)) return;
+        long duration = Songbook.song(session.song).lengthMs();
+        session.judgment.input(input.lane(), input.time(), now, session.startMs, duration, player.connection.latency());
+    }
+
+    /** Run the same input validation with a simulated receipt clock in GameTests. */
+    public static void playTestNotes(ServerPlayer player, int count) {
+        Session session = SESSIONS.get(player.getUUID());
+        Song song = Songbook.song(session.song);
+        Songbook.Chart chart = Songbook.chart(song, session.difficulty);
+        session.judgment.input(DrumJudgment.READY, 0, session.startMs, session.startMs, song.lengthMs(), 0);
+        for (int i = 0; i < Math.min(count, chart.size()); i++) {
+            long time = chart.times()[i];
+            session.judgment.input(chart.lanes()[i], time, session.startMs + time, session.startMs, song.lengthMs(), 0);
+        }
     }
 
     /** Settles a go. Returns the points recorded, or -1 when it was refused. */
@@ -219,11 +242,15 @@ public final class DrumPractice {
             }
             return -1;
         }
-        long elapsed = Util.getMillis() - session.startMs;
+        long now = Util.getMillis();
+        long elapsed = now - session.startMs;
         long needed = song.lengthMs() - SLACK_MS;
-        boolean early = elapsed < needed && !result.failed;
-        if (early || elapsed > song.lengthMs() + EXPIRE_MS || player.level().dimension() != session.dimension
-                || player.distanceToSqr(session.pos.getCenter()) > REACH * REACH) {
+        DrumJudgment judged = session.judgment;
+        judged.settle(now, session.startMs, song.lengthMs());
+        boolean failed = judged.failed();
+        boolean early = elapsed < needed && !failed;
+        if (early || elapsed > song.lengthMs() + EXPIRE_MS || !player.level().dimension().equals(session.dimension)
+                || !at(player, session.pos)) {
             player.displayClientMessage(Component.translatable("message.tribalpower.practice.refused"), false);
             if (duel != null) {
                 duel.forfeits.put(player.getUUID(), true);
@@ -232,34 +259,24 @@ public final class DrumPractice {
             }
             return -1;
         }
-        Songbook.Chart chart = Songbook.chart(song, session.difficulty);
-        int total = chart.size();
-        int hits = Math.max(0, Math.min(result.hits, total));
-        if (result.failed && elapsed < needed) {
-            // A run that failed early skips the length check, so it may claim no more notes than had come due.
-            int due = 0;
-            for (long at : chart.times()) if (at <= elapsed + SLACK_MS) due++;
-            hits = Math.min(hits, due);
-        }
-        // Each hit is worth at most a perfect at the top multiplier, doubled by Spirit Surge.
-        long perHit = (long) Songbook.PERFECT * Songbook.multiplier(Integer.MAX_VALUE) * 2;
-        long points = Math.max(0, Math.min(Math.min(result.score, hits * perHit), Songbook.maxScore(song, session.difficulty)));
-        int accuracy = total == 0 ? 0 : (int) Math.round(100.0 * hits / total);
-        boolean fullCombo = !result.failed && hits == total && result.bestStreak >= total;
-        int stars = result.failed ? 0 : Songbook.stars(song, session.difficulty, points);
+        int total = judged.total();
+        int accuracy = total == 0 ? 0 : (int) Math.round(100.0 * judged.hits() / total);
+        long points = Math.min(judged.points(), Songbook.maxScore(song, session.difficulty));
+        boolean fullCombo = !failed && judged.hits() == total && judged.bestStreak() >= total;
+        int stars = failed ? 0 : Songbook.stars(song, session.difficulty, points);
         if (duel != null) {
             duel.scores.put(player.getUUID(), points);
             settle(player.getServer(), duel);
         }
-        if (result.failed) {
+        if (failed || judged.hits() == 0) {
             player.displayClientMessage(Component.translatable("message.tribalpower.practice.failed", song.titleComponent(), points), false);
             return points;
         }
         String key = key(song, session.difficulty);
         Scores scores = Scores.get(player);
         Best before = scores.best(key, player.getUUID());
-        boolean personal = before == null || points > before.points;
-        if (personal) scores.record(key, player.getUUID(), new Best(player.getGameProfile().getName(), (int) Math.min(Integer.MAX_VALUE, points), accuracy, stars, fullCombo));
+        boolean personal = before == null || !before.verified || points > before.points;
+        if (personal) scores.record(key, player.getUUID(), new Best(player.getGameProfile().getName(), (int) Math.min(Integer.MAX_VALUE, points), accuracy, stars, fullCombo, true));
         int place = scores.place(key, player.getUUID());
         Component difficulty = Component.translatable("gui.tribalpower.songkeeper.difficulty." + session.difficulty.key());
         player.displayClientMessage(Component.translatable(personal ? "message.tribalpower.practice.best" : "message.tribalpower.practice.done",
@@ -328,8 +345,9 @@ public final class DrumPractice {
         Duel duel = DUELS.get(session.duel);
         if (duel == null) return;
         ServerPlayer other = player.getServer().getPlayerList().getPlayer(duel.other(player.getUUID()));
-        if (other != null) send(other, new Rival(progress.duel, progress.score, progress.streak,
-                progress.multiplier, progress.meter, progress.hits, progress.failed));
+        DrumJudgment judged = session.judgment;
+        if (other != null) send(other, new Rival(progress.duel, judged.points(), judged.streak(),
+                Songbook.multiplier(judged.streak()), judged.meter(), judged.hits(), judged.failed()));
     }
 
     /** When both duellists are in (or one has walked away), the higher score wins. */
@@ -370,7 +388,7 @@ public final class DrumPractice {
 
     // ---- scores -------------------------------------------------------------------------------------------------
 
-    public record Best(String name, int points, int accuracy, int stars, boolean fullCombo) {}
+    public record Best(String name, int points, int accuracy, int stars, boolean fullCombo, boolean verified) {}
 
     public static final class Scores extends SavedData {
         private final Map<String, Map<UUID, Best>> songs = new HashMap<>();
@@ -406,14 +424,14 @@ public final class DrumPractice {
 
         public List<Best> board(String key) {
             return songs.getOrDefault(key, Map.of()).values().stream()
-                    .sorted(Comparator.comparingInt(Best::points).reversed()).limit(BOARD).toList();
+                    .filter(Best::verified).sorted(Comparator.comparingInt(Best::points).reversed()).limit(BOARD).toList();
         }
 
         /** Where a player stands on a board, from 0, or -1. */
         public int place(String key, UUID player) {
             Best mine = best(key, player);
-            if (mine == null) return -1;
-            return (int) songs.getOrDefault(key, Map.of()).values().stream().filter(b -> b.points > mine.points).count();
+            if (mine == null || !mine.verified) return -1;
+            return (int) songs.getOrDefault(key, Map.of()).values().stream().filter(b -> b.verified && b.points > mine.points).count();
         }
 
         public static Scores load(CompoundTag tag, HolderLookup.Provider registries) {
@@ -425,7 +443,7 @@ public final class DrumPractice {
                         : entry.getInt("Track") >= 0 && entry.getInt("Track") < LEGACY.length ? LEGACY[entry.getInt("Track")] + "|hard" : null;
                 if (key == null) continue;
                 scores.songs.computeIfAbsent(key, t -> new HashMap<>()).put(entry.getUUID("Player"), new Best(entry.getString("Name"),
-                        entry.getInt("Points"), entry.getInt("Accuracy"), entry.getInt("Stars"), entry.getBoolean("FullCombo")));
+                        entry.getInt("Points"), entry.getInt("Accuracy"), entry.getInt("Stars"), entry.getBoolean("FullCombo"), entry.getBoolean("Verified")));
             }
             ListTag duels = tag.getList("Duels", Tag.TAG_COMPOUND);
             for (int i = 0; i < duels.size(); i++) {
@@ -447,6 +465,7 @@ public final class DrumPractice {
                 entry.putInt("Accuracy", best.accuracy);
                 entry.putInt("Stars", best.stars);
                 entry.putBoolean("FullCombo", best.fullCombo);
+                entry.putBoolean("Verified", best.verified);
                 list.add(entry);
             }));
             tag.put("Scores", list);
@@ -516,15 +535,11 @@ public final class DrumPractice {
     }
 
     /** Client → server: how the go went. */
-    public record Result(BlockPos pos, int song, int difficulty, long score, int hits, int perfects, int bestStreak,
-                         int misses, int strays, boolean failed, boolean cancelled) implements CustomPacketPayload {
+    public record Result(BlockPos pos, int song, int difficulty, boolean cancelled) implements CustomPacketPayload {
         public static final Type<Result> TYPE = payloadType("drum_practice_result");
         public static final StreamCodec<FriendlyByteBuf, Result> STREAM_CODEC = CustomPacketPayload.codec((v, b) -> {
-            b.writeBlockPos(v.pos); b.writeVarInt(v.song); b.writeVarInt(v.difficulty); b.writeVarLong(v.score); b.writeVarInt(v.hits);
-            b.writeVarInt(v.perfects); b.writeVarInt(v.bestStreak); b.writeVarInt(v.misses); b.writeVarInt(v.strays);
-            b.writeBoolean(v.failed); b.writeBoolean(v.cancelled);
-        }, b -> new Result(b.readBlockPos(), b.readVarInt(), b.readVarInt(), b.readVarLong(), b.readVarInt(), b.readVarInt(),
-                b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readBoolean(), b.readBoolean()));
+            b.writeBlockPos(v.pos); b.writeVarInt(v.song); b.writeVarInt(v.difficulty); b.writeBoolean(v.cancelled);
+        }, b -> new Result(b.readBlockPos(), b.readVarInt(), b.readVarInt(), b.readBoolean()));
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
@@ -553,13 +568,11 @@ public final class DrumPractice {
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    /** Client → server, a few times a second in a duel: where you stand. Meter is 0..100. */
-    public record Progress(int duel, long score, int streak, int multiplier, int meter, int hits, boolean failed) implements CustomPacketPayload {
+    /** Client → server, a few times a second in a duel: share the server-judged running score. */
+    public record Progress(int duel) implements CustomPacketPayload {
         public static final Type<Progress> TYPE = payloadType("drum_duel_progress");
-        public static final StreamCodec<FriendlyByteBuf, Progress> STREAM_CODEC = CustomPacketPayload.codec((v, b) -> {
-            b.writeVarInt(v.duel); b.writeVarLong(v.score); b.writeVarInt(v.streak); b.writeVarInt(v.multiplier); b.writeVarInt(v.meter);
-            b.writeVarInt(v.hits); b.writeBoolean(v.failed);
-        }, b -> new Progress(b.readVarInt(), b.readVarLong(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readBoolean()));
+        public static final StreamCodec<FriendlyByteBuf, Progress> STREAM_CODEC = CustomPacketPayload.codec(
+                (v, b) -> b.writeVarInt(v.duel), b -> new Progress(b.readVarInt()));
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
@@ -583,7 +596,7 @@ public final class DrumPractice {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("2");
+        var registrar = event.registrar("3");
         registrar.playToClient(Browse.TYPE, Browse.STREAM_CODEC, (payload, context) ->
                 tk.darrow.tribalpower.client.SongkeeperScreen.open(payload));
         registrar.playToClient(Board.TYPE, Board.STREAM_CODEC, (payload, context) ->

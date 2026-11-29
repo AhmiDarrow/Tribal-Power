@@ -262,6 +262,35 @@ public class GearGameTests {
             for (var effect : java.util.List.of(MobEffects.NIGHT_VISION, MobEffects.DAMAGE_RESISTANCE, MobEffects.MOVEMENT_SPEED, MobEffects.SLOW_FALLING))
                 h.assertFalse(player.hasEffect(effect), "Unlinked Spiritweave gave " + effect.getRegisteredName());
             h.assertTrue(PulseCellItem.getPulse(cell) == 200, "Unlinked Spiritweave spent Pulse, cell at " + PulseCellItem.getPulse(cell));
+            SpiritGear.setVoice(hood, Attunement.EARTH);
+            hood.getItem().inventoryTick(hood, h.getLevel(), player, 39, false);
+            h.assertTrue(PulseCellItem.getPulse(cell) == 200, "A reactive Earth hood only pays when its perk is used");
+            h.succeed();
+        };
+        if (wait == 0) check.run();
+        else h.runAfterDelay(wait, check);
+    }
+
+    @GameTest(template = "empty")
+    public static void waterBootsOnlyFreezeWaterBlocks(GameTestHelper h) {
+        var player = VerificationPlayers.inLevel(h);
+        ItemStack boots = new ItemStack(ModItems.SPIRITWEAVE_BOOTS.get());
+        SpiritGear.setVoice(boots, Attunement.WATER);
+        player.setItemSlot(EquipmentSlot.FEET, boots);
+        player.getInventory().setItem(1, PulseCellItem.createFilled(200));
+        BlockPos feet = new BlockPos(3, 2, 3);
+        BlockPos chest = feet.below();
+        BlockPos water = chest.east();
+        h.setBlock(chest, Blocks.CHEST.defaultBlockState().setValue(
+                net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true));
+        h.setBlock(water, Blocks.WATER);
+        int wait = (int) ((5 - h.getLevel().getGameTime() % 5) % 5);
+        Runnable check = () -> {
+            Vec3 landing = Vec3.atBottomCenterOf(h.absolutePos(feet));
+            player.setPos(landing.x, landing.y, landing.z);
+            boots.getItem().inventoryTick(boots, h.getLevel(), player, 36, false);
+            h.assertBlockPresent(Blocks.CHEST, chest);
+            h.assertBlockPresent(Blocks.FROSTED_ICE, water);
             h.succeed();
         };
         if (wait == 0) check.run();

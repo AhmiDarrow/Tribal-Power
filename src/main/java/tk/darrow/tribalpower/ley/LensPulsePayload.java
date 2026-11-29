@@ -65,8 +65,10 @@ public record LensPulsePayload(int stored, int capacity, int count, List<Entry> 
             ByteBufCodecs.VAR_INT.decode(buf), ROWS_CODEC.decode(buf), ByteBufCodecs.VAR_INT.decode(buf),
             ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.VAR_INT.decode(buf),
             ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.VAR_INT.decode(buf)));
+    /** Sentinel for a client that has yet to receive a reading. */
+    public static final LensPulsePayload EMPTY = empty();
     /** The client's latest reading. Plain data, so nothing here touches client classes. */
-    public static volatile LensPulsePayload latest = empty();
+    public static volatile LensPulsePayload latest = EMPTY;
     private static final java.util.Map<java.util.UUID, Long> ASKED = new java.util.concurrent.ConcurrentHashMap<>();
 
     public static void forget(java.util.UUID player) { ASKED.remove(player); }

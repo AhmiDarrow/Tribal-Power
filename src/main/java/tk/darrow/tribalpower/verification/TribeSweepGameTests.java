@@ -4,12 +4,16 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import tk.darrow.tribalpower.lattice.LatticeNetwork;
+import tk.darrow.tribalpower.tribe.DockShop;
 import tk.darrow.tribalpower.tribe.KinRole;
 import tk.darrow.tribalpower.tribe.KinshipTotemBlock;
 import tk.darrow.tribalpower.tribe.TribalKinEntity;
@@ -56,11 +60,11 @@ public class TribeSweepGameTests {
 
     @GameTest(template = "empty")
     public static void stallTradesWithoutStanding(GameTestHelper h) {
-        tk.darrow.tribalpower.tribe.DockShop.replace(java.util.List.of(
-                new tk.darrow.tribalpower.tribe.DockShop.Listing("dock",
-                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIRT, 8),
-                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_SAPLING, 4),
-                        8)));
+        var sapling = new DockShop.Listing(ResourceLocation.fromNamespaceAndPath("test", "sapling"), "dock",
+                new ItemStack(Items.DIRT, 8), new ItemStack(Items.OAK_SAPLING, 4), 8);
+        var acorn = new DockShop.Listing(ResourceLocation.fromNamespaceAndPath("test", "acorn"), "dock",
+                new ItemStack(Items.DIRT, 8), new ItemStack(Items.STICK), 8);
+        DockShop.replace(java.util.List.of(sapling));
         TribalKinEntity kin = TribeRegistry.TRIBAL_KIN.get().create(h.getLevel());
         kin.setTribe(TribeDefinition.SOIL);
         kin.setRole(KinRole.ELDER);
@@ -69,10 +73,18 @@ public class TribeSweepGameTests {
         MerchantOffers none = kin.offersFor(TribeRank.STRANGER);
         h.assertTrue(!none.isEmpty(), "A dock stall sells without Guest standing");
         h.assertTrue(none.get(0).getResult().is(net.minecraft.world.item.Items.OAK_SAPLING), "Stall result is the datapack listing");
+        kin.notifyTrade(none.get(0));
         CompoundTag tag = new CompoundTag();
         kin.addAdditionalSaveData(tag);
         h.assertTrue(tag.getBoolean("Stall"), "Stall flag persists");
-        tk.darrow.tribalpower.tribe.DockShop.replace(java.util.List.of());
+        DockShop.replace(java.util.List.of(sapling, acorn));
+        MerchantOffers updated = kin.getOffers();
+        h.assertTrue(updated.size() == 2 && updated.get(0).getUses() == 0 && updated.get(1).getUses() == 1,
+                "A listing inserted before an existing listing keeps the existing listing's stock");
+        TribalKinEntity reloaded = TribeRegistry.TRIBAL_KIN.get().create(h.getLevel());
+        reloaded.readAdditionalSaveData(tag);
+        h.assertTrue(reloaded.stallOffers().get(1).getUses() == 1, "Stock follows the saved listing ID");
+        DockShop.replace(java.util.List.of());
         h.succeed();
     }
 

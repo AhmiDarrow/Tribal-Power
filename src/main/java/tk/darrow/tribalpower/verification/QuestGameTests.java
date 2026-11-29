@@ -108,6 +108,13 @@ public final class QuestGameTests {
             h.assertTrue(data.requestsToday(player.getUUID(), day) == 3, "Three counted against today");
             h.assertTrue(Requests.offer(player, tribe) == null, "No more work today from this tribe");
             h.assertTrue(Requests.offer(player, TribeDefinition.STONE) == null, "Nor from another");
+            var banked = new QuestSavedData.Request(moss.id(), day - 1, 0);
+            data.setRequest(player.getUUID(), tribe, banked);
+            player.getInventory().add(new ItemStack(Items.MOSS_BLOCK, moss.count()));
+            h.assertFalse(Requests.turnIn(player, tribe), "A banked request cannot exceed the daily cap");
+            h.assertTrue(data.request(player.getUUID(), tribe).equals(banked), "The request stays open for tomorrow");
+            h.assertTrue(player.getInventory().countItem(Items.MOSS_BLOCK) == moss.count(), "A capped turn-in takes no items");
+            data.setRequest(player.getUUID(), tribe, null);
             h.assertTrue(data.requestsToday(player.getUUID(), day + 1) == 0, "Tomorrow the count is fresh");
             data.finishedRequest(player.getUUID(), tribe, "soil.moss", day + 1);   // roll the record to tomorrow with one done
             // Offering picks one of tomorrow's open requests, never the one just done, and holds it until it is done.
@@ -117,6 +124,25 @@ public final class QuestGameTests {
             if (offered != null) h.assertTrue(Requests.offer(player, tribe).id().equals(offered.id()), "Asking again repeats the open request");
         } finally {
             player.remove(net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void mirroredCampRankAdvancesTheStory(GameTestHelper h) {
+        var player = VerificationPlayers.inLevel(h);
+        var camps = tk.darrow.tribalpower.camp.identity.Camps.data(player.server);
+        var camp = camps.create("Rank " + player.getUUID().toString().substring(0, 8), player.getUUID());
+        try {
+            var tribe = TribeDefinition.SOIL;
+            QuestSavedData data = QuestSavedData.get(player.server);
+            h.assertTrue(Questline.handIn(player, tribe), "The story is waiting for Friend rank");
+            camps.mirrorStanding(camp, tribe.id(), 4 * TribeRank.FRIEND.threshold() - 1);
+            TribeStanding.add(player, tribe, 1);
+            h.assertTrue(data.step(player.getUUID(), tribe) == 2, "The crossing change advances the story immediately");
+        } finally {
+            camps.leave(player.getUUID());
+            player.discard();
         }
         h.succeed();
     }

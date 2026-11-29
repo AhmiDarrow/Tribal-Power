@@ -169,7 +169,7 @@ public final class Requests {
             if (current != null) return current;
             data.setRequest(player.getUUID(), tribe, null);   // a request whose template no longer exists is let go
         }
-        if (data.requestsToday(player.getUUID(), day) >= TribalConfig.requestsPerDay()) return null;
+        if (!hasDailyRoom(player)) return null;
         List<Template> open = openToday(tribe, day);
         String lastDone = data.lastDone(player.getUUID(), tribe);
         if (lastDone != null && open.size() > 1) open = open.stream().filter(t -> !t.id().equals(lastDone)).toList();
@@ -178,6 +178,11 @@ public final class Requests {
         data.setRequest(player.getUUID(), tribe, new QuestSavedData.Request(chosen.id(), day, 0));
         QuestEvents.sync(player);
         return chosen;
+    }
+
+    /** Whether the player can finish another request today, across all tribes. */
+    public static boolean hasDailyRoom(ServerPlayer player) {
+        return QuestSavedData.get(player.server).requestsToday(player.getUUID(), day(player.serverLevel())) < TribalConfig.requestsPerDay();
     }
 
     /** Whether the player's open request with a tribe is done and can be turned in. */
@@ -199,7 +204,7 @@ public final class Requests {
 
     /** Turns the open request in: takes what was asked, pays standing, and every third one pays a Tribe Mark. */
     public static boolean turnIn(ServerPlayer player, TribeDefinition tribe) {
-        if (!ready(player, tribe)) return false;
+        if (!hasDailyRoom(player) || !ready(player, tribe)) return false;
         QuestSavedData data = QuestSavedData.get(player.server);
         Template template = template(tribe, data.request(player.getUUID(), tribe).template());
         if (template.kind() == Kind.FETCH || template.kind() == Kind.DELIVER) take(player, template);

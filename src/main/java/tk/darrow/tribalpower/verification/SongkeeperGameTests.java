@@ -95,7 +95,7 @@ public final class SongkeeperGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void aGoIsScoredHeldToItsLengthAndCapped(GameTestHelper h) {
+    public static void aGoIsScoredFromLiveNotesAndHeldToLength(GameTestHelper h) {
         var player = VerificationPlayers.inLevel(h);
         try {
             BlockPos drum = h.absolutePos(new BlockPos(2, 2, 2));
@@ -105,42 +105,40 @@ public final class SongkeeperGameTests {
             int total = Songbook.chart(song, Difficulty.HARD).size();
             long ticks = song.lengthMs() / 50 + 5;
             DrumPractice.beginAt(player, drum, song.index(), Difficulty.HARD, ticks);
-            long points = DrumPractice.finish(player, new DrumPractice.Result(drum, song.index(), Difficulty.HARD.ordinal(), 12345, total, total, total, 0, 0, false, false));
-            h.assertTrue(points == 12345, "The go is scored as played, got " + points);
+            DrumPractice.playTestNotes(player, total);
+            long points = DrumPractice.finish(player, new DrumPractice.Result(drum, song.index(), Difficulty.HARD.ordinal(), false));
+            h.assertTrue(points > 0 && points <= Songbook.maxScore(song, Difficulty.HARD), "Live notes earn a valid score, got " + points);
             var scores = DrumPractice.Scores.get(player);
             var best = scores.best(song, Difficulty.HARD, player.getUUID());
-            h.assertTrue(best != null && best.points() == 12345 && best.fullCombo() && best.accuracy() == 100, "It is the player's best, a full combo");
+            h.assertTrue(best != null && best.points() == points && best.fullCombo() && best.accuracy() == 100, "It is the player's best, a full combo");
             DrumPractice.beginAt(player, drum, song.index(), Difficulty.HARD, ticks);
-            long capped = DrumPractice.finish(player, new DrumPractice.Result(drum, song.index(), Difficulty.HARD.ordinal(), Long.MAX_VALUE / 4, total, total, total, 0, 0, false, false));
-            h.assertTrue(capped == Songbook.maxScore(song, Difficulty.HARD), "A score past what the chart allows is capped, got " + capped);
+            long capped = DrumPractice.finish(player, new DrumPractice.Result(drum, song.index(), Difficulty.HARD.ordinal(), false));
+            h.assertTrue(capped == 0, "A run without live notes earns no points, got " + capped);
             DrumPractice.beginAt(player, drum, song.index(), Difficulty.EASY, 0);
-            h.assertTrue(DrumPractice.finish(player, new DrumPractice.Result(drum, song.index(), Difficulty.EASY.ordinal(), 999, 1, 1, 1, 0, 0, false, false)) < 0,
+            h.assertTrue(DrumPractice.finish(player, new DrumPractice.Result(drum, song.index(), Difficulty.EASY.ordinal(), false)) < 0,
                     "A go cut short is refused");
-            DrumPractice.beginAt(player, drum, song.index(), Difficulty.NORMAL, 20);
-            long broke = DrumPractice.finish(player, new DrumPractice.Result(drum, song.index(), Difficulty.NORMAL.ordinal(), 500, 5, 5, 5, 20, 0, true, false));
-            h.assertTrue(broke == 500 && scores.best(song, Difficulty.NORMAL, player.getUUID()) == null, "A broken song counts in a duel but keeps no best");
+            DrumPractice.beginAt(player, drum, song.index(), Difficulty.NORMAL, ticks);
+            long broke = DrumPractice.finish(player, new DrumPractice.Result(drum, song.index(), Difficulty.NORMAL.ordinal(), false));
+            h.assertTrue(broke == 0 && scores.best(song, Difficulty.NORMAL, player.getUUID()) == null, "A broken song counts in a duel but keeps no best");
             h.succeed();
         } finally {
             h.getLevel().getServer().getPlayerList().remove(player);
         }
     }
 
-    /** 2026-09-29 sweep: a run marked failed skipped the length check, so it could claim a full score at once. */
     @GameTest(template = "empty")
-    public static void aRunFailedAtOnceCannotClaimTheWholeSong(GameTestHelper h) {
+    public static void aRunWithoutJudgedNotesCannotScore(GameTestHelper h) {
         var player = VerificationPlayers.inLevel(h);
         try {
             BlockPos drum = h.absolutePos(new BlockPos(2, 2, 2));
             h.setBlock(new BlockPos(2, 2, 2), KitRegistry.SONGKEEPER_DRUM.get());
             player.teleportTo(drum.getX() + 0.5, drum.getY(), drum.getZ() + 1.5);
             var song = Songbook.song("waking_beat");
-            int total = Songbook.chart(song, Difficulty.HARD).size();
-            long max = Songbook.maxScore(song, Difficulty.HARD);
             DrumPractice.beginAt(player, drum, song.index(), Difficulty.HARD, 0);
-            long claimed = DrumPractice.finish(player, new DrumPractice.Result(drum, song.index(), Difficulty.HARD.ordinal(), max, total, total, total, 0, 0, true, false));
-            h.assertTrue(claimed >= 0 && claimed < max / 4, "A run failed at the first beat keeps only what could have come due, got " + claimed + " of " + max);
+            long claimed = DrumPractice.finish(player, new DrumPractice.Result(drum, song.index(), Difficulty.HARD.ordinal(), false));
+            h.assertTrue(claimed < 0, "A client report cannot end the run early without a server-judged failure");
             DrumPractice.beginAt(player, drum, song.index(), Difficulty.HARD, song.lengthMs() / 50 + 5);
-            long hollow = DrumPractice.finish(player, new DrumPractice.Result(drum, song.index(), Difficulty.HARD.ordinal(), max, 0, 0, 0, total, 0, false, false));
+            long hollow = DrumPractice.finish(player, new DrumPractice.Result(drum, song.index(), Difficulty.HARD.ordinal(), false));
             h.assertTrue(hollow == 0, "A score with no notes hit is worth nothing, got " + hollow);
             h.succeed();
         } finally {
@@ -164,7 +162,8 @@ public final class SongkeeperGameTests {
         tag.put("Scores", list);
         var scores = DrumPractice.Scores.load(tag, h.getLevel().registryAccess());
         var best = scores.best(Songbook.song("drum_circle"), Difficulty.HARD, someone);
-        h.assertTrue(best != null && best.points() == 4321 && best.name().equals("Drummer"), "The old Drum Circle best is the new Drum Circle Hard best");
+        h.assertTrue(best != null && best.points() == 4321 && best.name().equals("Drummer"), "The old Drum Circle best remains personal");
+        h.assertTrue(scores.board("drum_circle|hard").isEmpty(), "A legacy aggregate does not rank on a verified board");
         h.succeed();
     }
 
@@ -200,9 +199,11 @@ public final class SongkeeperGameTests {
             var scores = DrumPractice.Scores.get(challenger);
             int won = scores.record(challenger.getUUID())[0], lost = scores.record(rival.getUUID())[1];
             int total = Songbook.chart(song, Difficulty.NORMAL).size();
-            DrumPractice.finish(challenger, new DrumPractice.Result(left, song.index(), Difficulty.NORMAL.ordinal(), 9000, total, total, total, 0, 0, false, false));
+            DrumPractice.playTestNotes(challenger, total);
+            DrumPractice.finish(challenger, new DrumPractice.Result(left, song.index(), Difficulty.NORMAL.ordinal(), false));
             h.assertTrue(DrumPractice.duels().contains(duel), "The duel waits for the other drum");
-            DrumPractice.finish(rival, new DrumPractice.Result(right, song.index(), Difficulty.NORMAL.ordinal(), 7000, total - 3, total - 5, 20, 3, 1, false, false));
+            DrumPractice.playTestNotes(rival, total - 8);
+            DrumPractice.finish(rival, new DrumPractice.Result(right, song.index(), Difficulty.NORMAL.ordinal(), false));
             h.assertFalse(DrumPractice.duels().contains(duel), "Both are in: the duel is settled");
             h.assertTrue(scores.record(challenger.getUUID())[0] == won + 1, "The higher score wins the duel");
             h.assertTrue(scores.record(rival.getUUID())[1] == lost + 1, "and the lower loses it");

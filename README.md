@@ -42,7 +42,7 @@ Older code is preserved as archive tags rather than active development branches.
 
 ## Start a living workshop
 
-Craft a Bone Chime, Spirit Shard and Drumheart. Strike the drum, then charge a Pulse Cell. Place an Earth Totem and Echo Shatter within eight blocks of a generator. Stone becomes Echo Shards; raw iron, gold and copper become two grits, each smeltable into an ingot.
+Craft a Bone Chime, Spirit Shard and Drumheart. Strike the drum, then charge a Pulse Cell. Place a Lattice Conductor within eight blocks of both the Drumheart and Echo Shatter. Place an Earth Resonance Totem within eight blocks of the station. Stone becomes Echo Shards; raw iron, gold and copper become two grits, each smeltable into an ingot.
 
 Continue through Fire / Echo Attune, Water / Echo Bind, Spirit / Echo Manifest and Loom / Echo Unweave. Bound Echo becomes Manifested Ingot; manifest the ingot again for a Resonant Core. Water also binds wool into Spiritweave.
 
@@ -65,9 +65,9 @@ Ancestral Caches hold 54 slots locally. Deep Caches share a personal 54-slot vau
 
 Every inventory worth tidying carries a small **Tidy** button above its slots: your own pack, caches, and any chest, barrel, shulker box or hopper. It merges stacks and orders the rest, never touching the hotbar, armour or a machine's slots. Turn it off with `sortButtons` in the client config.
 
-A Lattice Conductor does not make Pulse. Place conductors within 8 of each other and a machine within 8 of any of them draws generators, Pulse Cairns and totem buffers that line can reach. A redstone signal cuts that conductor out of the line. Ritual Chalk still joins two Resonance Totems (within 16): a Conductor within 8 of them and of a generator pulls up to 10 Pulse a second into those totem buffers (click for a 25-Pulse burst). Ranked conductors pull more. Dedicated Echo stations work with hoppers and item pipes. Cisterns and the FE adapter use standard capabilities.
+Place Lattice Conductors within eight blocks of each other to weave a network. Machines within eight blocks of a conductor draw from the network’s generators and Pulse Cairns, subject to conductor throughput. Ranked conductors carry more Pulse. A redstone signal takes its conductor out of the network. Ritual Chalk links totems to share voices. See the [Pulse lattice guide](docs/LATTICE_CHANGE.md) for rates, totem upkeep and migration. Dedicated Echo stations work with hoppers and item pipes. Cisterns and the FE adapter use standard capabilities.
 
-Wireless relays are thin plates that snap onto a machine face. Mark a destination face with the Lattice Tuner and use it on the plate. A ranked plate opens more channels, and each plain tuner click fills the next channel that has no destination, so they can send to different places. Sneak-use the tuner on the plate to retarget the selected channel. A Water Seal rune moves fluid; an Earth Seal moves items. Each channel has an eight-slot filter (ghost entries, a bucket lists its fluid) that works as a blacklist or a whitelist; sneak-click a plate with an empty hand to switch the selected channel's list.
+Wireless relays are thin plates that snap onto a machine face. Mark a destination face with the Lattice Tuner and use it on the plate. A ranked plate opens more channels, and each plain tuner click fills the next channel that has no destination, so they can send to different places. Sneak-use the tuner on the plate to retarget the selected channel. A Water Seal rune moves fluid; an Earth Seal moves items. A Fire Seal voids items or fluids that pass its filter. Configure the filter before powering the plate. Each channel has an eight-slot filter (ghost entries, a bucket lists its fluid) that works as a blacklist or a whitelist; sneak-click a plate with an empty hand to switch the selected channel's list.
 
 Each Echo station and Ancestral Cache has a six-face IO pad. Sneak-use an empty hand on a face to cycle Input, Output, Both or Closed. Hoppers and pipes honour those faces.
 
@@ -79,7 +79,7 @@ Each beat transfers up to 16 items or 250 mB, once per second. Ranked plates mov
 
 ## A camp that keeps working
 
-- **Wayanchor:** sustains its own ticking chunk for 16 Pulse/s, with a 2,400-Pulse buffer and a limit of 32 active anchors per dimension. Redstone, removal or exhausted power releases its ticket.
+- **Wayanchor:** sustains its own ticking chunk for 16 Pulse/s, with a 2,400-Pulse buffer and a solo limit of 32 active anchors per player per dimension. Redstone, removal or exhausted power releases its ticket.
 - **Hush Totem:** prevents hostile spawning within 24 blocks for 8 Pulse/s. Existing mobs remain; commands and spawn eggs are exempt. Keep hostile summoning outside its ward.
 - **Grove Tender:** place it yourself so it is claimed. It plants and harvests a 9-by-9 crop bed, at most one action per second. Planting costs 4 Pulse; harvest and replant costs 12; urging trees costs 16. With a Water Resonance Totem kept within eight blocks it also keeps every furrow of its bed wet (4 Pulse a beat, only when one has dried). Seeds enter the top row; outputs leave below. Full storage preserves crops, and player protection events apply.
 - **Summoning Cradle:** use a Binding Effigy to harmlessly imprint one of 21 supported species. Awaken it at a Spirit-sealed Ritual Brazier with Earth, Air and Spirit voices, three Spiritweave and 200 Pulse. Each binding permits **512 successful summons**, then needs the ritual again. Every summon costs 80 Pulse and one Spiritweave; failed attempts consume nothing. The effigy preserves its count through saves and pickup. A comparator reads remaining binding strength. Eight nearby mobs pause summoning.
@@ -176,7 +176,7 @@ Seal-carvers sell the Still Night tablet at Friend rank (three Attuned Echo and 
 
 ## Bound spirits
 
-A **Bonding Charm** (two Spiritweave, a Spirit Shard and Lantern Down, Mossback Scale or Dawn Velvet) bonds an adult Lantern Fox, Mossback or Dawn Stag with a 60% chance per use; a failed charm is kept. Bonded animals follow within three to ten blocks, teleport past twelve, never despawn, ignore their owner's blows and yield double when brushed. Sneak-use toggles stay and follow. Wild adults roll Frame, Stride, Fang, Hum and Keep (0–3) plus named Marks; sneak-use a Ley Lens to read them. The charm does not reroll. Breed two of the same species for better threads.
+Adult Lantern Foxes, Mossbacks and Dawn Stags can be bonded with food or a **Bonding Charm**. Six remnants can also be bonded once their tribe grants you Voice rank. A charm succeeds 60% of the time with gentle animals and 40% with remnants by default. Failure spends the charm only on a remnant. The Codex’s Familiars chapter lists the nine crafting reagents, the eligible species and their tribes. Bonded animals follow within three to ten blocks, teleport past twelve, never despawn, ignore their owner's blows and yield double when brushed. Sneak-use toggles stay and follow. Wild adults roll Frame, Stride, Fang, Hum and Keep (0–3) plus named Marks; sneak-use a Ley Lens to read them. The charm does not reroll. Breed two of the same species for better threads.
 
 - **Lantern Fox:** Night Vision for the owner within eight blocks, glints on ores within six blocks of the fox every four seconds, and a moving Spirit Light (light level 10, 12 with Glow-vein).
 - **Mossback:** a nine-slot saddlebag (sneak-use with an empty hand); twelve with Deep Pocket; dropped on death.
@@ -184,7 +184,7 @@ A **Bonding Charm** (two Spiritweave, a Spirit Shard and Lantern Down, Mossback 
 
 ## Camps
 
-`/tribalpower camp create <name>`, `invite <player>`, `join <name>`, `leave`, `kick <player>`, `info` and `rename <name>`. A **Camp Charter** (paper, Spiritweave, Spirit Shard) invites the player it is used on. Invitations last five minutes. Members share one 54-slot camp vault from any Deep Cache or Wayfarer Satchel (sneak-use switches back to the personal vault), count as owners of each other's camp devices, share a budget of twelve Wayanchors instead of thirty-two per dimension, and mirror a quarter of their tribe standing to the camp.
+`/tribalpower camp create <name>`, `invite <player>`, `join <name>`, `leave`, `kick <player>`, `info` and `rename <name>`. A **Camp Charter** (paper, Spiritweave, Spirit Shard) invites the player it is used on. Invitations last five minutes. Members share one 54-slot camp vault from any Deep Cache or Wayfarer Satchel (sneak-use switches back to the personal vault), count as owners of each other's camp devices, share a budget of twelve Wayanchors across all dimensions, and mirror a quarter of their tribe standing to the camp.
 
 ## Ley Sight and Pulse logic
 
@@ -194,7 +194,7 @@ A **Bonding Charm** (two Spiritweave, a Spirit Shard and Lantern Down, Mossback 
 
 ## Codex diagnostics
 
-Sneak-use the Spirit Codex on any Tribal block: stored Pulse, every generator within eight blocks with its output this second, attunements present, drawable Pulse and redstone state. Workshops name their recipe and any missing voice or full output; relays report unloaded or locked endpoints; braziers list the rites their seal allows. Blocks implement `Diagnosable`; others get a default report.
+Sneak-use the Spirit Codex on a Tribal block to see its Pulse network, the conductor it taps, up to six generators on that network, attunements present, drawable Pulse and redstone state. Workshops name their recipe and any missing voice or full output; relays report unloaded or locked endpoints; braziers list the rites their seal allows. Blocks implement `Diagnosable`; others get a default report.
 
 ## In Your Language, 6.2
 
@@ -206,7 +206,7 @@ Sneak-use the Spirit Codex on any Tribal block: stored Pulse, every generator wi
 
 ## The Wide March, 6.0
 
-6.0.0 grows the March from eight lands to **fifty-nine**, one more per climate band than the Overworld: frozen, cold, temperate, warm and hot bands with their seas, shores, rivers, peaks and highlands, and four lands underground. Nine new **woods** (Rimebirch, Thornfir, Songmaple, Veilwood, Chimeblossom, Drumpalm, Tanglewood, Sunbark, Gloomcap) with saplings, planks and the full wood set; thirty-four new ground and plant blocks; three new weathers (rime fog, dust storm, spore drift). Every tribe keeps a **camp** in every band and the bands have **tribal villages** of their own. **Pieces of the old world** hang in the sky over the peaks and the Weeping Colossi: clusters of floating crags, bridged by giant vines and held down by roots you can climb. Existing worlds should delete the March dimension folder before updating; the release notes say how.
+6.0.0 grows the March from eight lands to **fifty-nine**, one more per climate band than the Overworld: frozen, cold, temperate, warm and hot bands with their seas, shores, rivers, peaks and highlands, and four lands underground. Nine new **woods** (Rimebirch, Thornfir, Songmaple, Veilwood, Chimeblossom, Drumpalm, Tanglewood, Sunbark, Gloomcap) with saplings, planks and the full wood set; thirty-four new ground and plant blocks; three new weathers (rime fog, dust storm, spore drift). Every tribe keeps a **camp** in every band and the bands have **tribal villages** of their own. **Pieces of the old world** hang in the sky over the peaks and the Weeping Colossi: clusters of floating crags, bridged by giant vines and held down by roots you can climb. Before updating an older world, bring anything you want to keep back to the Overworld and back up the full save. By default the first startup archives eligible older March terrain and regenerates the dimension. Set `retrogenMarch = false` in the `[world]` section of `config/tribalpower-common.toml` before starting to preserve explored terrain. See the [6.0.0 migration notes](docs/RELEASE_6.0.0.md#upgrading-an-existing-world).
 
 ## The March, 4.x
 
@@ -214,12 +214,16 @@ The 4.x releases give the March a life of its own. Tribe **Elders talk**: conver
 
 ## Pack-maker configuration
 
-Everything with a number is in `config/tribalpower-common.toml`, by section:
+Common balance settings and defaults are documented in `config/tribalpower-common.toml`:
 
 | Section | What it holds |
 |---|---|
 | `balance`, `world`, `march` | Pulse economy, generation, March spawn and threat numbers, sleep rules |
 | `weapons`, `anointing`, `healing`, `kit`, `effects`, `cuisine` | Weapon stats, anointment powers, remedies, kit tiers, blessings and boons, dishes and feasts |
+| `wildlife`, `familiars` | Wildlife repopulation, bonding and companion abilities |
+| `songs`, `charms`, `spiritgear`, `staff` | Songcasting, charm upkeep, Spiritgear and Spiritweave, Sixfold Staff |
+| `tools`, `rites`, `echo` | Travel and digging, seal rites, Echo stations |
+| `tribes`, `logic`, `fare` | Tribe standing, wireless song plates, camp fare |
 | `quests` | Request rewards, requests per Tribe Mark, whether Elders talk at all (`elderDialogue`) |
 | `camp` | Whether the automated hands need their voices' totems (`automationNeedsVoices`), the Grove Tender's watering cost |
 | `guardians` | `guardiansEnabled`, health and damage scales, the call's cost, altar rest, attack and wave timings, add caps, the Ninth Agreement's cost and boon |
@@ -239,7 +243,7 @@ The client config (`tribalpower-client.toml`) holds the aurora and the Tidy butt
 
 ## Development
 
-Java 21. `gradlew build` produces the jar; `gradlew runVerification` runs the server GameTests. Art and generator scripts stay in the local checkout and are not part of this repository.
+Java 21. `gradlew build` produces the jar; `gradlew runVerification` runs the server GameTests. The repository includes selected art and generator tools. Maintainers keep additional authoring scripts in their local checkout.
 
 Existing block/item IDs and storage slots remain stable. An old Resonator retains unused coal for retrieval but no longer burns it. Existing caches expand to 54 slots. 3.0 adds content only; 2.x worlds load unchanged and new structures appear in newly generated chunks.
 

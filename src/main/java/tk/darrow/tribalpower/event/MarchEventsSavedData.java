@@ -110,7 +110,8 @@ public class MarchEventsSavedData extends SavedData {
         MarchEventsSavedData data = new MarchEventsSavedData();
         long[] until = tag.getLongArray("Weather");
         System.arraycopy(until, 0, data.weatherUntil, 0, Math.min(until.length, data.weatherUntil.length));
-        data.surgeVoice = tag.contains("SurgeVoice") ? tag.getInt("SurgeVoice") : -1;
+        int voice = tag.contains("SurgeVoice") ? tag.getInt("SurgeVoice") : -1;
+        data.surgeVoice = voice >= 0 && voice < Attunement.values().length ? voice : -1;
         data.surgeUntil = tag.getLong("SurgeUntil");
         data.surgeFrom = tag.getLong("SurgeFrom");
         long[] from = tag.getLongArray("WeatherFrom");
@@ -118,13 +119,37 @@ public class MarchEventsSavedData extends SavedData {
         data.lastSurgeEnd = tag.getLong("LastSurgeEnd");
         data.lastWeatherRoll = tag.getLong("LastWeatherRoll");
         data.lastFestivalDay = tag.contains("LastFestivalDay") ? tag.getLong("LastFestivalDay") : -1;
+        boolean unversioned = !tag.contains("FestivalKeyBits");
         for (Tag entry : tag.getList("Festivals", Tag.TAG_COMPOUND)) {
             CompoundTag record = (CompoundTag) entry;
+            if (!record.hasUUID("Player")) continue;
             Set<Long> set = new HashSet<>();
             for (long key : record.getLongArray("Joined")) set.add(key);
+            if (unversioned) recoverLegacyFestival(set, data.lastFestivalDay);
             data.festivals.put(NbtUtils.loadUUID(record.get("Player")), set);
         }
+        if (unversioned && !data.festivals.isEmpty()) data.setDirty();
         return data;
+    }
+
+    /**
+     * Both the old four-bit and the first five-bit saves were unversioned. Preserve the five-bit
+     * history and recover a claim for the last festival day only when its five-bit date is outside
+     * the recent claim window. On odd days an old join and feast shared a key, so credit the join.
+     */
+    private static void recoverLegacyFestival(Set<Long> claims, long day) {
+        if (day < 0) return;
+        var tribe = Festivals.scheduledTribe(day);
+        if (tribe == null) return;
+        long oldJoin = (day << 4) | tribe.ordinal();
+        long oldest = day - Math.max(9, tk.darrow.tribalpower.config.TribalConfig.festivalCycleDays()) - 1;
+        if ((oldJoin >> 5) < oldest && claims.contains(oldJoin))
+            claims.add(festivalKey(tribe.ordinal(), day));
+        if ((day & 1) == 0) {
+            long oldFeast = oldJoin | 16;
+            if ((oldFeast >> 5) < oldest && claims.contains(oldFeast))
+                claims.add(festivalKey(tribe.ordinal() + 16, day));
+        }
     }
 
     @Override
@@ -137,6 +162,7 @@ public class MarchEventsSavedData extends SavedData {
         tag.putLong("LastSurgeEnd", lastSurgeEnd);
         tag.putLong("LastWeatherRoll", lastWeatherRoll);
         tag.putLong("LastFestivalDay", lastFestivalDay);
+        tag.putInt("FestivalKeyBits", 5);
         ListTag list = new ListTag();
         for (var entry : festivals.entrySet()) {
             CompoundTag record = new CompoundTag();
